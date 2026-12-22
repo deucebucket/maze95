@@ -40,7 +40,7 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #startMenu button { all: unset; display: flex; align-items: center; gap: 10px; padding: 5px 8px; }
 #startMenu button:hover, #startMenu button:focus-visible { background: #000080; color: #fff; }
 
-#game { position: fixed; inset: 0; background: #000; display: grid; place-items: center; align-content: center; user-select: none; -webkit-user-select: none; font-family: 'Pixelated MS Sans Serif', Arial, sans-serif; }
+#game { touch-action: none; -webkit-touch-callout: none; position: fixed; inset: 0; background: #000; display: grid; place-items: center; align-content: center; user-select: none; -webkit-user-select: none; font-family: 'Pixelated MS Sans Serif', Arial, sans-serif; }
 #stage { position: relative; overflow: hidden; background: #000; touch-action: none; }
 #view { display: block; width: 100%; height: 100%; }
 #message, #caption { position: absolute; left: 0; right: 0; margin: 0; padding: 0 16px; text-align: center; color: #fff; font: bold clamp(14px, calc(var(--u) * 2.3), 26px) 'Courier New', monospace; text-shadow: 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
@@ -57,10 +57,9 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #credits { position: absolute; inset: 7% 9%; z-index: 4; display: flex; flex-direction: column; }
 #credits .window-body { flex: 1; min-height: 0; display: flex; }
 #creditsText { flex: 1; overflow: auto; }
-/* Phone: the picture fills the screen and the buttons float over it.
-   Turning is under the left thumb, walking under the right. */
+/* Phone: the picture fills the screen. The stick jumps to wherever the left thumb lands. */
 #use { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); z-index: 3; min-height: 34px; padding: 6px 18px; font-size: 14px; }
-#game.touch #use { min-height: 54px; font-size: 16px; bottom: 32%; }
+#game.touch #use { min-height: 54px; font-size: 16px; left: auto; right: max(20px, env(safe-area-inset-right)); bottom: 20%; transform: none; }
 #page { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); width: min(400px, calc(100% - 20px)); height: max-content; z-index: 4; }
 #page .notepad { min-height: 0; max-height: 62vh; overflow: auto; }
 #page button { min-height: 28px; }
@@ -70,16 +69,13 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #roomList button:disabled { color: #999; }
 #roomList button:not(:disabled):hover, #roomList button:focus-visible { background: #000080; color: #fff; }
 .ico.dir { background: linear-gradient(#e0b030, #e0b030) 2px 5px / 12px 5px no-repeat, linear-gradient(#f8d860, #f8d860) 2px 9px / 28px 18px no-repeat; }
-#pad { display: none; --b: 68px; --l: max(10px, env(safe-area-inset-left)); --r: max(10px, env(safe-area-inset-right)); --d: max(22px, env(safe-area-inset-bottom)); }
-#game.big-pad #pad { --b: 86px; }
+#pad { display: none; --s: 112px; }
+#game.big-pad #pad { --s: 148px; }
 #game.touch #pad { display: block; }
-#pad button { position: fixed; z-index: 3; min-width: 0; width: var(--b); height: var(--b); padding: 0; font-size: 22px; opacity: 0.5; touch-action: none; }
-#pad button:active { opacity: 0.85; }
-#pad [data-pad='left'] { left: var(--l); bottom: calc(var(--d) + var(--b) / 2); }
-#pad [data-pad='right'] { left: calc(var(--l) + var(--b) + 8px); bottom: calc(var(--d) + var(--b) / 2); }
-#pad [data-pad='up'] { right: var(--r); bottom: calc(var(--d) + var(--b) + 8px); }
-#pad [data-pad='down'] { right: var(--r); bottom: var(--d); }
-#pad [data-pad='pause'] { left: var(--l); top: max(10px, env(safe-area-inset-top)); width: 64px; height: 38px; font-size: 12px; }
+#stick { position: fixed; z-index: 3; width: var(--s); height: var(--s); left: calc(max(24px, env(safe-area-inset-left)) + var(--s) / 2); top: calc(100% - max(40px, env(safe-area-inset-bottom)) - var(--s) / 2); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; border: 2px solid #ffffff90; background: #00000038; box-shadow: 0 0 0 1px #00000060; opacity: 0.55; pointer-events: none; }
+#stick.on { opacity: 0.95; }
+#nub { position: absolute; inset: 27%; border-radius: 50%; background: #ffffffb0; box-shadow: 0 1px 5px #000a; }
+#menuBtn { position: fixed; z-index: 3; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); min-width: 0; width: 60px; height: 40px; padding: 0; font-size: 12px; opacity: 0.55; }
 #game.touch #message { bottom: auto; top: 16%; } #game.touch #caption { bottom: auto; top: 28%; }
 
 /* Short screens: the window scrolls, and its buttons stay clear of the taskbar. */

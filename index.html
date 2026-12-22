@@ -52,7 +52,7 @@
               <fieldset><legend>Controls</legend>
                 <div class="row"><label for="sens">Look speed:</label><input id="sens" type="range" min="20" max="200" /></div>
                 <div class="row"><input type="checkbox" id="invert" /><label for="invert">Flip up and down when looking</label></div>
-                <div class="row"><input type="checkbox" id="bigPad" /><label for="bigPad">Larger phone buttons</label></div>
+                <div class="row"><input type="checkbox" id="bigPad" /><label for="bigPad">Larger thumbstick</label></div>
               </fieldset>
               <div class="buttons"><button id="defaults">Use defaults</button></div>
             </div>
@@ -73,7 +73,8 @@ Left, Right Turn
 E           Read or use something
 Esc         Pause
 
-On a phone, use the buttons on the screen.
+On a phone: left thumb walks, right thumb looks,
+tap to use something.
 The rat knows the way. Only the real shape chimes.
 Keep to the middle of the hall. Watch the floor.
 
@@ -120,7 +121,7 @@ Best with the lights off and headphones on.</pre></div>
           <div class="window-body"><pre class="notepad" id="creditsText" tabindex="0"></pre></div>
         </div>
       </div>
-      <div id="pad" aria-label="Controls"><button data-pad="left" aria-label="Turn left">◄</button><button data-pad="up" aria-label="Walk">▲</button><button data-pad="right" aria-label="Turn right">►</button><button data-pad="pause" aria-label="Pause">Menu</button><button data-pad="down" aria-label="Step back">▼</button></div>
+      <div id="pad"><div id="stick" aria-hidden="true"><i id="nub"></i></div><button id="menuBtn">Menu</button></div>
     </section>
     <script type="module" src="/src/main.js"></script>
   </body>
