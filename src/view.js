@@ -1,7 +1,8 @@
 // Turns Sim state into pictures. Unlit, point-sampled, brightness baked per face.
 import * as THREE from 'three'
-import { DIRS, yawOf } from './maze.js'
-import { wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
+import { DIRS, yawOf, rng } from './maze.js'
+import { Stage } from './stage.js'
+import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
 const shared = { uTime: { value: 0 }, uBreathe: { value: 0 } }
@@ -45,10 +46,10 @@ class Quads {
 }
 
 const POST = {
-  uniforms: { map: { value: null }, uTime: { value: 0 }, uCrt: { value: 1 }, uGlitch: { value: 0 }, uFade: { value: 1 }, uRes: { value: new THREE.Vector2() }, uWhite: { value: 0 } },
+  uniforms: { map: { value: null }, uTime: { value: 0 }, uCrt: { value: 1 }, uGlitch: { value: 0 }, uFade: { value: 1 }, uRes: { value: new THREE.Vector2() }, uWhite: { value: 0 }, uBright: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    varying vec2 vUv; uniform sampler2D map; uniform float uTime, uCrt, uGlitch, uFade, uWhite; uniform vec2 uRes;
+    varying vec2 vUv; uniform sampler2D map; uniform float uTime, uCrt, uGlitch, uFade, uWhite, uBright; uniform vec2 uRes;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv * 2. - 1.;
@@ -60,6 +61,7 @@ const POST = {
       float sp = uGlitch * .006;
       vec3 col = vec3(texture2D(map, uv + vec2(sp, 0.)).r, texture2D(map, uv).g, texture2D(map, uv - vec2(sp, 0.)).b);
       col = mix(col, vec3(hash(uv * uRes + tick)), uGlitch * .10);
+      col = pow(col, vec3(1. / uBright));
       float lines = .5 + .5 * sin(uv.y * 480. * 6.28318);
       col *= mix(1., .86 + .14 * lines, uCrt * smoothstep(500., 900., uRes.y));
       col *= 1. - uCrt * .16 * dot(c, c) * .5;
@@ -92,7 +94,7 @@ export class View {
     this.target.setSize(Math.floor(w * dpr), Math.floor(h * dpr))
     this.post.uniforms.uRes.value.set(w * dpr, h * dpr)
     this.camera.aspect = w / h
-    this.fov = w / h > 1.5 ? 56 : w / h < 1 ? 74 : 62
+    this.fov = w / h > 1.5 ? 56 : w / h < 0.7 ? 92 : w / h < 1 ? 76 : 62
     this.camera.fov = this.fov
     this.camera.updateProjectionMatrix()
   }
@@ -106,6 +108,7 @@ export class View {
     const pipes = again ? this.pipes : null
     pipes?.group.removeFromParent()
     this.dispose()
+    this.stage = new Stage(sim)
     const { cfg, maze } = sim
     this.sim = sim
     this.scene = new THREE.Scene()
@@ -118,9 +121,18 @@ export class View {
     this.groups = {}
     this.wires = []
     const faces = new Map(sim.odd.filter((o) => o.tex).map((o) => [`${o.cell.x},${o.cell.z},${o.dir}`, o.tex]))
-    const h = 0.5 - cfg.inset
     const bucket = (name) => (this.groups[name] ??= new Quads())
 
+    // A steady random number per place, so each spot keeps its look when the maze moves.
+    const dice = (x, z, d) => { let n = Math.imul(x + 7, 374761393) ^ Math.imul(z + 13, 668265263) ^ Math.imul(d + 3, 1274126177) ^ sim.seed; n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967296 }
+    // The place wears out as the levels go by: later loops draw more damaged versions.
+    const worn = 0.06 + sim.loop * 0.055
+    const variant = (name, x, z, d) => {
+      const n = VARIETY[name]
+      if (!n) return name
+      const a = dice(x, z, d + 10), b = dice(x, z, d + 20), clean = { brick: 6, rust: 6, ceiling: 4 }[name]
+      return `${name}~${clean ? (a < worn ? clean + Math.floor(b * (n - clean)) : Math.floor(b * clean)) : Math.floor(b * n)}`
+    }
     const wallName = (x, z, d) => {
       const hit = faces.get(`${x},${z},${d}`)
       if (hit) return hit
@@ -134,42 +146,63 @@ export class View {
       const [dx, dz] = DIRS[dir], rx = -dz, rz = dx // rx,rz: to the right when facing dir
       const o = [cx + dx * depth + rx * a, 0, cz + dz * depth + rz * a]
       const t = cfg.flip && name !== 'mirror' ? [b + 0.5, 1, a + 0.5, 0] : [a + 0.5, 0, b + 0.5, 1]
-      bucket(name).add(o, [rx * (b - a), 0, rz * (b - a)], [0, 1, 0], t, l, 5)
+      bucket(variant(name, cx, cz, dir)).add(o, [rx * (b - a), 0, rz * (b - a)], [0, 1, 0], t, l, 5)
     }
-    for (const { x, z } of maze.cells()) {
+    // Scene niches are extra cells, joined to the maze on one side only.
+    const niche = new Set(), links = new Set()
+    for (const s of sim.scenes) {
+      let from = s.front
+      for (const c of s.cells) {
+        niche.add(`${c.x},${c.z}`)
+        links.add(`${from.x},${from.z},${s.dir}`).add(`${c.x},${c.z},${(s.dir + 2) % 4}`)
+        from = c
+      }
+    }
+    const joined = (x, z, d) => links.has(`${x},${z},${d}`) || (!niche.has(`${x},${z}`) && maze.open(x + DIRS[d][0], z + DIRS[d][1]))
+    for (const { x, z } of [...maze.cells(), ...sim.scenes.flatMap((s) => s.cells)]) {
+      const h = 0.5 - cfg.inset - (niche.has(`${x},${z}`) ? 0.02 : 0) // never share a plane with the wall behind
       const cx = x + 0.5, cz = z + 0.5
-      const tile = cfg.ceiling === 'stained' && (x * 5 + z * 3) % 7 < 2 ? 'stained' : 'ceiling'
+      const tile = cfg.ceiling === 'stained' && dice(x, z, 5) < 0.2 + sim.loop * 0.03 ? 'stained' : 'ceiling'
+      // Turn each stain a different way.
+      const spin = Math.floor(dice(x, z, 6) * 4), uv = [[0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]]
       const up = cfg.flip ? tile : 'floor', down = cfg.flip ? 'floor' : tile
-      bucket(up).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], [0, 0, 1, 1], 0.95, 2)
-      bucket(down).add([x, 1, z], [1, 0, 0], [0, 0, 1], [0, 0, 1, 1], 0.9, 2)
-      DIRS.forEach(([dx, dz], d) => {
-        if (!maze.open(x + dx, z + dz)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d]); return }
-        if (cfg.inset === 0) return
+      bucket(variant(up, x, z, 7)).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], uv[up === 'stained' ? spin : 0], 0.95, 2)
+      bucket(variant(down, x, z, 8)).add([x, 1, z], [1, 0, 0], [0, 0, 1], uv[down === 'stained' ? spin : 0], 0.9, 2)
+      DIRS.forEach((_, d) => {
+        if (!joined(x, z, d)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d]); return }
+        if (h === 0.5) return
+        if (niche.has(`${x},${z}`)) { // close the hairline step where a niche meets the corridor
+          panel(cfg.wall || 'brick', cx, cz, d, 0.5, h, h + 0.02, FACE_LIGHT[d])
+          panel(cfg.wall || 'brick', cx, cz, d, 0.5, -h - 0.02, -h, FACE_LIGHT[d])
+        }
         for (const s of [1, -1]) { // passage sides between narrowed cells
           const side = (d + s + 4) % 4
           panel(cfg.wall || 'brick', cx, cz, side, h, s > 0 ? -0.5 : h, s > 0 ? -h : 0.5, FACE_LIGHT[side])
         }
       })
     }
-    for (const [name, quads] of Object.entries(this.groups)) {
-      const map = name === 'floor' ? floorTexture() : name === 'ceiling' || name === 'stained' ? ceilingTexture(name === 'stained') : wallTexture(name)
+    for (const [key, quads] of Object.entries(this.groups)) {
+      const [name, version] = key.split('~'), ver = +(version || 0)
+      const map = name === 'floor' ? floorTexture(ver) : name === 'ceiling' || name === 'stained' ? ceilingTexture(name === 'stained', ver) : wallTexture(name, ver)
       const mat = breathing(new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide }))
       mat.color.set(cfg.tint).multiplyScalar(cfg.light)
       const geo = quads.geometry()
       const mesh = new THREE.Mesh(geo, mat)
       mesh.name = name
-      this.materials[name] = mat
+      this.materials[key] = mat
       this.scene.add(mesh)
       if (cfg.wire) {
         const plain = name === 'brick' || name === 'floor' || name === 'ceiling'
         if (plain) {
           mesh.material = breathing(new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide }))
           const wire = new THREE.Mesh(geo, breathing(new THREE.MeshBasicMaterial({ color: name === 'brick' ? 0x33ff66 : 0x0c6b2a, wireframe: true })))
+          wire.isWall = name === 'brick'
           this.wires.push(wire)
           this.scene.add(wire)
         }
       }
     }
+    this.scene.add(this.stage.group)
     this.addProps(sim, pipes)
     shared.uBreathe.value = cfg.breathe
   }
@@ -214,11 +247,13 @@ export class View {
       this.nodeMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }))
       this.scene.add(this.nodeMesh)
     }
+    const dice = rng(sim.seed)
     this.rats = sim.rats.flatMap((r) => {
       const n = r.kind === 'cluster' ? 5 : 1, front = r.kind !== 'scurry'
       const size = r.kind === 'giant' ? 1.22 : 0.34
       return Array.from({ length: n }, (_, i) => {
         const mesh = this.board(sprite(front ? 'ratFront' : 'rat'), front ? size * 0.8 : size, front ? size * 0.8 : size / 2)
+        mesh.material.color.offsetHSL((dice() - 0.5) * 0.06, dice() * 0.12, (dice() - 0.5) * 0.22)
         return { mesh, r, i, size: front ? size * 0.8 : size / 2 }
       })
     })
@@ -241,6 +276,7 @@ export class View {
     camera.fov = this.fov + Math.sin(time * 0.53) * cfg.zoom * mild
     camera.updateProjectionMatrix()
 
+    this.stage.update(dt, time)
     const n = this.nodeMesh
     n.position.set(node.x, 0.5 + Math.sin(time * 1.7) * 0.04, node.z)
     const face = (m) => { m.rotation.y = Math.atan2(p.x - m.position.x, p.z - m.position.z) }
@@ -300,17 +336,17 @@ export class View {
     if (cfg.wire) {
       // Wireframe first; then it drops toward black as the pipes take over.
       const dark = Math.max(0.16, 1 - time / 26), hue = sim.node.awake ? 0 : 0.37
-      this.wires.forEach((w, i) => w.material.color.setHSL(hue, 0.9, (i ? 0.2 : 0.42) * dark))
+      this.wires.forEach((w) => w.material.color.setHSL(hue, 0.9, (w.isWall ? 0.42 : 0.2) * dark))
       this.pipes.update(dt, time)
     }
   }
 
-  render({ glitch = 0, fade = 1, white = 0, crt = 1 } = {}) {
+  render({ glitch = 0, fade = 1, white = 0, crt = 1, bright = 1 } = {}) {
     const u = this.post.uniforms
     u.map.value = this.target.texture
     u.uTime.value = performance.now() / 1000 % 1000
     u.uGlitch.value = this.calm ? glitch * 0.25 : glitch
-    u.uFade.value = fade; u.uWhite.value = this.calm ? 0 : white; u.uCrt.value = crt
+    u.uFade.value = fade; u.uWhite.value = this.calm ? 0 : white; u.uCrt.value = crt; u.uBright.value = bright
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.scene, this.camera)
     this.renderer.setRenderTarget(null)

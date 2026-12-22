@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { DIRS, yawOf } from '../src/maze.js'
 import { LOOPS } from '../src/loops.js'
 import { Sim } from '../src/sim.js'
+import { catalog, PROPS, arrange } from '../src/scenes.js'
 import { Pilot } from '../src/pilot.js'
 
 const DT = 1 / 60
@@ -140,4 +141,43 @@ test('the sign counts what is left up close, and reads Open when the exit wakes'
   assert.equal(sim.sign, '2 left')
   sim.notice('wood'); sim.notice('sign')
   assert.equal(sim.sign, 'Open')
+})
+
+test('levels 2 to 10 each own at least 100 scenes, and share none', () => {
+  const owner = new Map()
+  for (let loop = 1; loop < 10; loop++) {
+    const all = catalog(loop)
+    assert.ok(all.length >= 100, `loop ${loop}: ${all.length}`)
+    for (const s of all) {
+      assert.ok(PROPS[s.prop], s.prop)
+      assert.ok(arrange(s.how, 2, Math.random).length, s.how)
+      assert.ok(!owner.has(s.id), `${s.id} in loops ${owner.get(s.id)} and ${loop}`)
+      owner.set(s.id, loop)
+    }
+  }
+})
+
+test('scenes sit in solid wall beside a corridor, and stay there when the maze moves', () => {
+  for (let loop = 1; loop < 10; loop++) for (let seed = 0; seed < 60; seed++) {
+    const sim = make(loop, seed * 31)
+    assert.ok(sim.scenes.length >= 2)
+    if (sim.cfg.shift) for (let k = 0; k < 10; k++) { sim.time += sim.cfg.shift + 1; sim.updateShift() }
+    const cells = sim.scenes.flatMap((s) => s.cells.map((c) => `${c.x},${c.z}`))
+    assert.equal(new Set(cells).size, cells.length)
+    for (const s of sim.scenes) {
+      assert.ok(sim.maze.open(s.front.x, s.front.z))
+      for (const c of s.cells) assert.ok(!sim.maze.open(c.x, c.z), `loop ${loop} seed ${seed}`)
+    }
+  }
+})
+
+test('no scene repeats until a level has shown nearly all of them', () => {
+  const seen = new Set()
+  let plays = 0
+  for (; plays < 25; plays++) {
+    const sim = make(7, plays); sim.load(7, plays, seen)
+    for (const s of sim.scenes) { assert.ok(!seen.has(s.id), `play ${plays}`); seen.add(s.id) }
+    if (seen.size >= 80) break
+  }
+  assert.ok(plays >= 12)
 })

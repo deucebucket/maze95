@@ -2,6 +2,7 @@
 // emit() reports the moments that need a sound or a message.
 import { Maze, DIRS, yawOf, dirOfYaw, wrap, rng } from './maze.js'
 import { LOOPS } from './loops.js'
+import { deal } from './scenes.js'
 
 const TURN_TIME = 0.42
 const LOOK_LIMIT = 0.5
@@ -14,11 +15,13 @@ export class Sim {
   }
 
   // seed fixes the layout, for tests; otherwise every play is new.
-  load(loop, seed = Math.floor(Math.random() * 2 ** 31)) {
+  // seen: ids of scenes from earlier plays, dealt again only when the pool runs dry.
+  load(loop, seed = Math.floor(Math.random() * 2 ** 31), seen) {
     const cfg = LOOPS[loop]
     this.loop = loop
     this.cfg = cfg
-    while (!this.arrange(cfg, rng(seed))) seed++
+    while (!this.arrange(cfg, rng(seed), seen)) seed++
+    this.seed = seed
     this.time = 0
     this.done = false
     this.noticed = new Set()
@@ -32,7 +35,7 @@ export class Sim {
   }
 
   // Build a maze and find somewhere for everything. False if this one has no room.
-  arrange(cfg, random) {
+  arrange(cfg, random, seen) {
     const m = this.maze = new Maze(cfg.maze, random)
     const any = (list) => list[Math.floor(random() * list.length)]
     const id = (c) => `${c.x},${c.z}`
@@ -76,6 +79,37 @@ export class Sim {
       const back = (w.dir + 2) % 4, len = Math.min(4, m.run(w.x, w.z, back))
       this.rats.push(rat(r.kind, { x: w.x, z: w.z }, { x: w.x + DIRS[back][0] * len, z: w.z + DIRS[back][1] * len }, r))
     }
+    return this.placeScenes(random, seen, used, dist)
+  }
+
+  // Scenes sit in niches cut into solid wall: you see in, but never walk in.
+  placeScenes(random, seen, used, dist) {
+    const m = this.maze, taken = new Set(), id = (x, z) => `${x},${z}`
+    const busy = new Set([...this.odd.filter((o) => o.dir !== undefined), this.logo, { ...this.start, dir: (this.start.dir + 2) % 4 }].filter(Boolean).map((o) => `${o.cell?.x ?? o.x},${o.cell?.z ?? o.z},${o.dir}`))
+    const ends = new Set(m.endWalls(2).map((w) => `${w.x},${w.z},${w.dir}`))
+    this.scenes = []
+    for (const s of deal(this.loop, random, seen)) {
+      const sites = []
+      for (const c of m.cells()) for (let d = 0; d < 4; d++) {
+        const key = `${c.x},${c.z},${d}`
+        if (busy.has(key) || used.has(id(c.x, c.z)) || dist.get(id(c.x, c.z)) < 2) continue
+        if (this.scenes.some((o) => Math.abs(o.front.x - c.x) + Math.abs(o.front.z - c.z) < 3)) continue
+        const cells = []
+        for (let k = 1; k <= s.depth; k++) {
+          const x = c.x + DIRS[d][0] * k, z = c.z + DIRS[d][1] * k
+          if (m.open(x, z) || taken.has(id(x, z))) break
+          cells.push({ x, z })
+        }
+        if (cells.length) sites.push({ front: { x: c.x, z: c.z }, dir: d, cells, good: ends.has(key) })
+      }
+      const best = sites.filter((k) => k.good), list = best.length && random() < 0.7 ? best : sites
+      if (!list.length) return false
+      const site = list[Math.floor(random() * list.length)]
+      site.cells.forEach((c) => taken.add(id(c.x, c.z)))
+      used.add(id(site.front.x, site.front.z))
+      this.scenes.push({ ...s, ...site, state: {} })
+      this.odd.push({ id: s.id, scene: true, cell: site.front, dir: site.dir })
+    }
     return true
   }
 
@@ -97,6 +131,7 @@ export class Sim {
     const keep = new Set()
     const pin = (c, dir) => { keep.add(`${c.x},${c.z}`); if (dir !== undefined) keep.add(`${c.x + DIRS[dir][0]},${c.z + DIRS[dir][1]}`) }
     pin(this.start, (this.start.dir + 2) % 4)
+    for (const s of this.scenes) s.cells.forEach((c) => pin(c))
     if (this.logo) pin(this.logo, this.logo.dir)
     this.odd.forEach((o) => o.cell && pin(o.cell, o.dir))
     for (const r of this.rats) for (let t = 0; t <= 4; t++) pin({ x: Math.round(r.a.x + (r.b.x - r.a.x) * t / 4), z: Math.round(r.a.z + (r.b.z - r.a.z) * t / 4) })

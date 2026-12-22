@@ -24,7 +24,7 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 .row select { flex: 1; min-width: 0; }
 .row input[type='number'] { width: 48px; }
 .row input[type='range'] { flex: 1; min-width: 0; }
-.settings label[for='volume'], .settings label[for='sens'] { width: 72px; }
+.settings .row > label:first-child { width: 72px; }
 .settings fieldset + fieldset { margin-top: 8px; }
 .buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 #about { position: absolute; width: min(330px, calc(100vw - 24px)); left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 3; }
@@ -57,19 +57,23 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #credits { position: absolute; inset: 7% 9%; z-index: 4; display: flex; flex-direction: column; }
 #credits .window-body { flex: 1; min-height: 0; display: flex; }
 #creditsText { flex: 1; overflow: auto; }
-#pad { display: none; }
-#game.touch #pad { display: grid; grid-template-columns: repeat(3, 84px); gap: 6px; justify-content: center; padding: 14px 8px; }
-#pad button { min-width: 0; height: 56px; font-size: 20px; touch-action: none; }
-#pad button[data-pad='pause'] { font-size: 12px; }
-/* Phone on its side: turning under the left thumb, walking under the right. */
-@media (orientation: landscape) {
-  #game.touch #pad { display: block; padding: 0; }
-  #game.touch #pad button { position: fixed; width: 66px; height: 66px; opacity: 0.75; z-index: 3; }
-  #game.touch #pad [data-pad='left'] { left: max(6px, env(safe-area-inset-left)); bottom: 40px; }
-  #game.touch #pad [data-pad='right'] { left: calc(max(6px, env(safe-area-inset-left)) + 72px); bottom: 40px; }
-  #game.touch #pad [data-pad='up'] { right: max(20px, env(safe-area-inset-right)); bottom: 96px; }
-  #game.touch #pad [data-pad='down'] { right: max(20px, env(safe-area-inset-right)); bottom: 22px; }
-  #game.touch #pad [data-pad='pause'] { left: max(6px, env(safe-area-inset-left)); top: 8px; height: 38px; }
-}
+/* Phone: the picture fills the screen and the buttons float over it.
+   Turning is under the left thumb, walking under the right. */
+#pad { display: none; --b: 68px; --l: max(10px, env(safe-area-inset-left)); --r: max(10px, env(safe-area-inset-right)); --d: max(22px, env(safe-area-inset-bottom)); }
+#game.big-pad #pad { --b: 86px; }
+#game.touch #pad { display: block; }
+#pad button { position: fixed; z-index: 3; min-width: 0; width: var(--b); height: var(--b); padding: 0; font-size: 22px; opacity: 0.5; touch-action: none; }
+#pad button:active { opacity: 0.85; }
+#pad [data-pad='left'] { left: var(--l); bottom: calc(var(--d) + var(--b) / 2); }
+#pad [data-pad='right'] { left: calc(var(--l) + var(--b) + 8px); bottom: calc(var(--d) + var(--b) / 2); }
+#pad [data-pad='up'] { right: var(--r); bottom: calc(var(--d) + var(--b) + 8px); }
+#pad [data-pad='down'] { right: var(--r); bottom: var(--d); }
+#pad [data-pad='pause'] { left: var(--l); top: max(10px, env(safe-area-inset-top)); width: 64px; height: 38px; font-size: 12px; }
+#game.touch #message { bottom: auto; top: 16%; } #game.touch #caption { bottom: auto; top: 28%; }
+
 /* Short screens: the window scrolls, and its buttons stay clear of the taskbar. */
 @media (max-height: 520px) { #props { position: relative; top: 0; margin: 8px 0; transform: translateX(-50%); } }
+
+/* Settings opened from the pause menu, over the game. */
+#gameSettings { position: fixed; width: min(340px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; z-index: 9; }
+.settings fieldset + fieldset { margin-top: 6px; }

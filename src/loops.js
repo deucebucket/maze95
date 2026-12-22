@@ -26,13 +26,13 @@ export const LOOPS = [
   },
   { // 3: Uncanny. The halls are far too long.
     maze: { n: 4, gap: 4, straight: 0.7, braid: 0.4 },
-    controls: 'sway', sway: 0.45, need: 2, node: 'eye', ceiling: 'stained', speed: 1.55, zoom: 3,
+    controls: 'sway', sway: 0.45, need: 3, node: 'eye', ceiling: 'stained', speed: 1.55, zoom: 3,
     odd: [{ id: 'door', tex: 'door' }, { id: 'window', tex: 'window' }, { id: 'cubicle', tex: 'cubicle' }],
     rats: [{ kind: 'scurry' }],
   },
   { // 4: Auditory. The walls breathe.
     maze: { n: 6, straight: 0.3, braid: 0.5 },
-    controls: 'sway', sway: 0.6, breathe: 0.022, need: 2, light: 0.92, ceiling: 'stained', tilt: 0.03, zoom: 3,
+    controls: 'sway', sway: 0.6, breathe: 0.022, need: 3, light: 0.92, ceiling: 'stained', tilt: 0.03, zoom: 3,
     odd: [{ id: 'keyboard', near: 1.5, sound: 'keyboard' }, { id: 'mail', near: 1.5, sound: 'mail' }, { id: 'phone', near: 1.5, sound: 'phone' }],
     rats: [{ kind: 'scurry', prints: true }],
   },
@@ -44,12 +44,12 @@ export const LOOPS = [
   },
   { // 6: Gravity break. Upside down.
     maze: { n: 6, straight: 0.3, braid: 0.5, rooms: 2 },
-    controls: 'free', sway: 0.8, breathe: 0.022, need: 2, light: 0.74, fog: 7, flip: true, wall: 'rust', ceiling: 'stained', glitch: 0.1, shift: 12, tilt: 0.1, zoom: 6, tint: 0xe8f0d8,
+    controls: 'free', sway: 0.8, breathe: 0.022, need: 3, light: 0.74, fog: 7, flip: true, wall: 'rust', ceiling: 'stained', glitch: 0.1, shift: 12, tilt: 0.1, zoom: 6, tint: 0xe8f0d8,
     odd: [{ id: 'mirror', tex: 'mirror' }, { id: 'giant', rat: 'giant' }, { id: 'note', tex: 'desk' }],
   },
   { // 7: Paranoia. It rearranges constantly.
     maze: { n: 6, straight: 0.2, braid: 0.6, rooms: 1 },
-    controls: 'free', sway: 0.9, breathe: 0.03, need: 3, light: 0.66, fog: 6, wall: 'rust', ceiling: 'stained', creep: true, cursor: true, glitch: 0.16, logo: null, shift: 7, tilt: 0.16, zoom: 9, tint: 0xd8f0a8,
+    controls: 'free', sway: 0.9, breathe: 0.03, need: 4, light: 0.66, fog: 6, wall: 'rust', ceiling: 'stained', creep: true, cursor: true, glitch: 0.16, logo: null, shift: 7, tilt: 0.16, zoom: 9, tint: 0xd8f0a8,
     odd: [{ id: 'wake', tex: 'gWake' }, { id: 'work', tex: 'gWork' }, { id: 'turn', tex: 'gTurn' }, { id: 'cluster', rat: 'cluster' }],
   },
   { // 8: Claustrophobia. Narrow, no dead ends, and something behind you.
@@ -58,7 +58,7 @@ export const LOOPS = [
   },
   { // 9: System crash. Nothing holds still.
     maze: { n: 7, straight: 0.3, braid: 0.7, rooms: 4 },
-    controls: 'free', sway: 1, speed: 1.4, need: 2, wire: true, pipes: true, breathe: 0.07, glitch: 0.35, logo: null, shift: 4, tilt: 0.42, zoom: 18,
+    controls: 'free', sway: 1, speed: 1.4, need: 3, wire: true, pipes: true, breathe: 0.07, glitch: 0.35, logo: null, shift: 4, tilt: 0.42, zoom: 18,
     odd: [{ id: 'phone', tex: 'phone', sound: 'phone' }, { id: 'clock', tex: 'clock', sound: 'alarm' }, { id: 'note', tex: 'note' }],
   },
 ].map((l) => ({ ...base, ...l }))
