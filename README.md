@@ -20,7 +20,7 @@ npm test        # a bot plays every loop using the player's own inputs
 npm run build
 ```
 
-- `src/loops.js`: what changes in each loop (start here to add things)
+- `src/loops.js`: how each level is generated and what is wrong with it (start here to add things)
 - `src/sim.js`, `src/maze.js`: game rules, no rendering
 - `src/view.js`, `src/textures.js`, `src/office.js`: graphics, all drawn in code
 - `src/audio.js`: synthesised sound

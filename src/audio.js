@@ -79,6 +79,7 @@ export class Sound {
       error: () => [392, 494, 587].forEach((f) => T(f, t, 0.5, { type: 'triangle', gain: 0.16 })),
       notice: () => { Z(t, 0.03, { f: 3200, gain: 0.25 }); T(220, t + 0.03, 0.5, { gain: 0.12, to: 214 }) },
       wake: () => [523, 659, 988].forEach((f, i) => T(f, t + i * 0.11, 1.1, { type: 'triangle', gain: 0.1 })),
+      ping: () => { T(784, t, 1.3, { type: 'triangle', gain: 0.14 }); T(1176, t + 0.06, 0.9, { gain: 0.05 }) },
       flip: () => { T(300, t, 1.3, { type: 'triangle', gain: 0.12, to: 75 }); Z(t, 1.2, { f: 400, to: 90, gain: 0.12, attack: 0.3 }) },
       step: () => { Z(t, 0.09, { f: 260, q: 0.8, gain: 0.35 }); T(75, t, 0.07, { gain: 0.14 }) },
       stalk: () => { Z(t, 0.12, { f: 180, q: 0.7, gain: 0.9 }); T(52, t, 0.13, { gain: 0.5 }) },
@@ -134,6 +135,8 @@ export class Sound {
     this.stop()
     if (!this.ctx) return
     const L = sim.loop, spot = () => { const c = sim.maze.cells(); const k = c[Math.floor(Math.random() * c.length)]; return { x: k.x + 0.5, z: k.z + 0.5 } }
+    // Once awake, the shape rings now and then so you can find it by ear.
+    if (L >= 1) this.every(3.5, 4.5, () => { if (sim.node.awake) this.play('ping', { at: { ...sim.node }, gain: 1.6 }) })
     if (L >= 2) this.drone([60, 120, 180], 0.012 + L * 0.006)
     if (L >= 5) this.drone([41, 43.5], 0.03 + (L - 5) * 0.012, 'triangle')
     for (const o of sim.odd) if (o.sound) {
