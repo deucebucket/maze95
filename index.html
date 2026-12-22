@@ -2,13 +2,102 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#008080" />
-    <meta name="description" content="A little maze screensaver for your desktop." />
-    <title>3D Maze — Screen Savers</title>
+    <meta name="description" content="A little 3D maze screen saver for your browser." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 1h16v11H0zM4 13h8v2H4z'/%3E%3Cpath fill='%23a0402c' d='M2 3h12v7H2z'/%3E%3Cpath fill='%23d8cfc0' d='M2 5h12v1H2zM2 8h12v1H2zM6 3h1v2H6zM10 6h1v2h-1zM6 9h1v1H6z'/%3E%3C/svg%3E" />
+    <title>3D Maze</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main id="desktop">
+      <div id="icons">
+        <button class="icon" data-open="props"><i class="ico maze"></i><span>3D Maze</span></button>
+        <button class="icon" data-open="about"><i class="ico note"></i><span>Read Me</span></button>
+      </div>
+
+      <section class="window" id="props" aria-labelledby="props-title">
+        <div class="title-bar"><h1 class="title-bar-text" id="props-title">Display Properties</h1><div class="title-bar-controls"><button aria-label="Close" data-close="props"></button></div></div>
+        <div class="window-body">
+          <menu role="tablist">
+            <li role="tab" aria-selected="true" data-tab="saver"><a href="#saver">Screen Saver</a></li>
+            <li role="tab" aria-selected="false" data-tab="settings"><a href="#settings">Settings</a></li>
+          </menu>
+          <div class="window" role="tabpanel" id="tab-saver">
+            <div class="window-body">
+              <div class="crt" aria-hidden="true"><canvas id="preview"></canvas><i></i><b></b></div>
+              <fieldset>
+                <legend>Screen Saver</legend>
+                <div class="row"><select id="saver" aria-label="Screen saver"><option>3D Maze</option></select><button data-tab-go="settings">Settings...</button><button id="previewBtn">Preview</button></div>
+                <div class="row"><label for="wait">Wait:</label><input id="wait" type="number" value="14" min="1" max="60" /><span>minutes</span></div>
+                <div class="row" id="resumeRow" hidden><input type="checkbox" id="resumeAt" checked /><label for="resumeAt">Resume where it left off</label></div>
+              </fieldset>
+            </div>
+          </div>
+          <div class="window" role="tabpanel" id="tab-settings" hidden>
+            <div class="window-body settings">
+              <fieldset><legend>Picture</legend>
+                <div class="row"><input type="radio" name="aspect" id="a43" value="4:3" /><label for="a43">Standard (4:3)</label></div>
+                <div class="row"><input type="radio" name="aspect" id="awide" value="wide" /><label for="awide">Full screen</label></div>
+                <div class="row"><input type="checkbox" id="crt" /><label for="crt">Monitor curve and scan lines</label></div>
+                <div class="row"><input type="checkbox" id="map" /><label for="map">Overlay map</label></div>
+              </fieldset>
+              <fieldset><legend>Comfort</legend>
+                <div class="row"><input type="checkbox" id="calm" /><label for="calm">Reduce flashing and motion</label></div>
+                <div class="row"><input type="checkbox" id="captions" /><label for="captions">Show sounds as text</label></div>
+              </fieldset>
+              <fieldset><legend>Sound and mouse</legend>
+                <div class="row"><label for="volume">Volume:</label><input id="volume" type="range" min="0" max="100" /></div>
+                <div class="row"><label for="sens">Mouse speed:</label><input id="sens" type="range" min="20" max="200" /></div>
+              </fieldset>
+            </div>
+          </div>
+          <div class="buttons"><button id="ok" class="default">OK</button><button data-close="props">Cancel</button></div>
+        </div>
+      </section>
+
+      <section class="window" id="about" aria-labelledby="about-title" hidden>
+        <div class="title-bar"><h2 class="title-bar-text" id="about-title">Read Me - Notepad</h2><div class="title-bar-controls"><button aria-label="Close" data-close="about"></button></div></div>
+        <div class="window-body"><pre class="notepad">3D MAZE
+
+Find the floating shape at the end of the maze.
+
+Up / W      Walk
+Down / S    Step back
+Left, Right Turn
+M           Overlay map
+Esc         Pause
+
+On a phone, use the buttons under the picture.
+Best with the lights off and headphones on.</pre></div>
+      </section>
+
+      <footer id="taskbar"><button id="start"><i class="flag"><u></u><u></u><u></u><u></u></i>Start</button><button id="task" class="active" data-open="props">Display Properties</button><time id="clock"></time></footer>
+      <div class="window" id="startMenu" hidden><button data-open="props"><i class="ico maze"></i>3D Maze</button><button data-open="about"><i class="ico note"></i>Read Me</button></div>
+    </main>
+
+    <section id="game" hidden>
+      <div id="stage">
+        <canvas id="view"></canvas>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+        <p id="message" role="status"></p>
+        <p id="caption" aria-live="polite"></p>
+        <i id="hourglass" hidden></i>
+        <div id="lids" hidden><i></i><i></i></div>
+        <div class="window dialog" id="pause" role="dialog" aria-labelledby="pause-title" hidden>
+          <div class="title-bar"><h2 class="title-bar-text" id="pause-title">3D Maze</h2></div>
+          <div class="window-body"><p>The screen saver is paused.</p><div class="buttons"><button id="resume" class="default">Resume</button><button id="quit">Exit</button></div></div>
+        </div>
+        <div class="window dialog" id="error" role="alertdialog" aria-labelledby="error-title" hidden>
+          <div class="title-bar"><h2 class="title-bar-text" id="error-title">3D Maze</h2></div>
+          <div class="window-body"><p class="stop">You cannot close this task while daydreaming.</p><div class="buttons"><button disabled>OK</button></div></div>
+        </div>
+        <div class="window" id="credits" aria-labelledby="credits-title" hidden>
+          <div class="title-bar"><h2 class="title-bar-text" id="credits-title">Untitled - Notepad</h2><div class="title-bar-controls"><button aria-label="Close" id="creditsClose"></button></div></div>
+          <div class="window-body"><pre class="notepad" id="creditsText" tabindex="0"></pre></div>
+        </div>
+      </div>
+      <div id="pad" aria-label="Controls"><button data-pad="left" aria-label="Turn left">◄</button><button data-pad="up" aria-label="Walk">▲</button><button data-pad="right" aria-label="Turn right">►</button><button data-pad="pause" aria-label="Pause">Menu</button><button data-pad="down" aria-label="Step back">▼</button><button data-pad="map" aria-label="Map">Map</button></div>
+    </section>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

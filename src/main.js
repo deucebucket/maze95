@@ -1,10 +1,379 @@
-import * as THREE from 'three'
+import '98.css'
 import './style.css'
-document.querySelector('#app').innerHTML=`<main class="desktop"><div class="brand">Screen Savers</div><section class="window" id="win"><header>▧ &nbsp;Display Properties <button id="x">×</button></header><nav>Background　　<span>Screen Saver</span>　　Appearance　　Settings</nav><article><div class="monitor"><div>3D<br>Maze</div></div><div class="opts"><label>Screen saver　<select><option>3D Maze</option><option>Flying Windows</option></select></label><p>A quiet little walk through a three-dimensional maze.</p><label>Wait　<input value="10" size="2" readonly> minutes</label><p><input type="checkbox" checked> Password protected</p><small>Move your mouse or press a key to return to the desktop.</small></div></article><footer><button id="ok">OK</button><button id="cancel">Cancel</button><button>Apply</button></footer></section><div class="taskbar"><b>⊞ &nbsp;Start</b>　▧ Display Properties <time>2:14 AM</time></div><section id="game" class="hidden"><div id="scene"></div><aside>3D MAZE <span id="status">SCREENSAVER · 01</span></aside><p id="hint">Find the floating shape.</p><div id="pause" class="hidden"><h2>3D Maze</h2><p>Screen Saver Settings</p><button id="resume">Resume</button><button id="quit">Close</button></div><small>WASD / ↑↓ MOVE　·　← → TURN　·　ESC PAUSE</small></section><section id="ending" class="hidden"><div class="office"><h1>3D Maze</h1><p>NOTEPAD.EXE — Untitled</p><hr>Finish Q3 report<br><br>____________________________<small>  2:14 AM　　The computer monitor clicks softly as the office returns.</small></div><button id="desktop">Return to desktop</button></section></main>`;
-const win=document.querySelector('#win'),game=document.querySelector('#game'),pause=document.querySelector('#pause'),ending=document.querySelector('#ending');let on=false,renderer,scene,camera,p={x:1.5,z:1.5,a:0},level=0,keys={},rat,ratClock=0,audio;
-function tone(freq=110,duration=.12,type='sine',gain=.035){try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(gain,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+duration)}catch{}}
-function start(){win.classList.add('hidden');game.classList.remove('hidden');on=true;audio?.resume();init();game.requestPointerLock?.()}document.querySelector('#ok').onclick=start;document.querySelector('#cancel').onclick=start;document.querySelector('#x').onclick=()=>win.classList.add('hidden');
-function init(){scene=new THREE.Scene();scene.background=new THREE.Color(level>4?0x090909:0x191919);scene.fog=new THREE.Fog(scene.background,8,level>4?12:20);camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,50);if(!renderer)renderer=new THREE.WebGLRenderer({antialias:false});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.querySelector('#scene').replaceChildren(renderer.domElement);let tex=document.createElement('canvas');tex.width=tex.height=64;let c=tex.getContext('2d');c.fillStyle=level===1?'#98714d':'#914a39';c.fillRect(0,0,64,64);for(let y=0;y<64;y+=16){c.fillStyle=level>5?'#302523':'#35221e';c.fillRect(0,y,64,1);for(let x=y%32?0:16;x<64;x+=32)c.fillRect(x,y,1,16)}if(level===2){c.fillStyle='#ccb4a4';c.fillRect(48,20,5,5);c.fillRect(54,20,5,5);c.fillRect(50,27,8,2)}if(level>8){c.strokeStyle='#e34141';for(let y=4;y<64;y+=9){c.beginPath();c.moveTo(0,y);c.lineTo(64,y);c.stroke()}}if(level===7){c.fillStyle='#17120f';c.font='bold 9px monospace';c.fillText('WAKE UP',3,10);c.fillText('DONT TURN',2,36)}let texture=new THREE.CanvasTexture(tex);texture.magFilter=texture.minFilter=THREE.NearestFilter;let wall=new THREE.MeshLambertMaterial({map:texture,wireframe:level===9}),floor=new THREE.MeshLambertMaterial({color:level>6?0x383838:0x77736c});scene.add(new THREE.HemisphereLight(0xaaaabb,0x403020,level>5?.4:1));let l=new THREE.PointLight(0xffd8a0,level>5?2:5,15);l.position.set(5,2.7,5);scene.add(l);let f=new THREE.Mesh(new THREE.PlaneGeometry(11,11),floor);f.rotation.x=-Math.PI/2;f.position.set(5.5,0,5.5);scene.add(f);for(let z=0;z<11;z++)for(let x=0;x<11;x++)if(!x||!z||x===10||z===10||(x===4&&z!==2&&z!==7)||(x===7&&z!==4&&z!==8)||(z===5&&x!==5&&x>1&&x<9)){let m=new THREE.Mesh(new THREE.BoxGeometry(1,3,1),wall);m.position.set(x+.5,1.5,z+.5);scene.add(m)}let node=new THREE.Mesh(new THREE.IcosahedronGeometry(.4,1),new THREE.MeshLambertMaterial({color:0xd2bd75,wireframe:level===9}));node.position.set(level===8?9.3:8.5,1.5,8.5);scene.add(node);rat=undefined;if(level>1){rat=new THREE.Mesh(new THREE.SphereGeometry(.18,6,4),new THREE.MeshLambertMaterial({color:0x171313}));rat.position.set(5.5,.25,3.5);scene.add(rat)}if(level===5){const shade=new THREE.Mesh(new THREE.ConeGeometry(.35,2,5),new THREE.MeshBasicMaterial({color:0x020202}));shade.position.set(8.4,1,7.5);shade.rotation.x=Math.PI;scene.add(shade)}loop()}
-let last=0,transitioning=false;
-function loop(t=0){if(!on)return;requestAnimationFrame(loop);let dt=Math.min((t-last)/1000,.05);last=t;p.a+=(((keys.arrowright||keys.d)?1:0)-((keys.arrowleft||keys.a)?1:0))*dt*2.2;let d=((keys.w||keys.arrowup)?1:0)-((keys.s||keys.arrowdown)?1:0),speed=level>7?1.2:2.1,x=p.x+Math.sin(p.a)*d*dt*speed,z=p.z+Math.cos(p.a)*d*dt*speed;const blocked=(a,b)=>{const gx=Math.floor(a),gz=Math.floor(b);return !gx||!gz||gx>=10||gz>=10||gx===4&&gz!==2&&gz!==7||gx===7&&gz!==4&&gz!==8||gz===5&&gx!==5&&gx>1&&gx<9};if(!blocked(x,p.z))p.x=x;if(!blocked(p.x,z))p.z=z;camera.position.set(p.x,1.5+Math.sin(t*.001)*(level>3?.04:0),p.z);camera.rotation.y=p.a;if(rat){ratClock+=dt;rat.position.x=5.5+Math.sin(ratClock*.8)*1.1;rat.position.z=3.5+Math.cos(ratClock*.8)*.4}const n=scene.children.find(o=>o.geometry?.type==='IcosahedronGeometry');if(n){n.rotation.x+=dt*.7;n.rotation.y+=dt*.9;if(level===8)n.position.x=8.5+Math.sin(t*.001)*.8;if(!transitioning&&Math.hypot(n.position.x-p.x,n.position.z-p.z)<.7){transitioning=true;level++;if(level>=10){on=false;game.classList.add('hidden');ending.classList.remove('hidden');document.exitPointerLock?.()}else{const names=['The maze is still.','One wall looks different.','Something is watching.','The corridor stretched.','A sound behind the wall.','The lights are failing.','The ceiling feels wrong.','Do not turn around.','It is keeping pace.'];document.querySelector('#status').textContent=`SCREENSAVER · ${String(level+1).padStart(2,'0')}`;document.querySelector('#hint').textContent=names[level];p={x:1.5,z:1.5,a:0};setTimeout(()=>{transitioning=false;if(on)init()},750)}}}renderer.render(scene,camera)}
-function pauseGame(){on=false;pause.classList.remove('hidden');tone(170,.08,'square',.02);document.exitPointerLock?.()}function resumeGame(){pause.classList.add('hidden');on=true;last=0;audio?.resume();loop()}addEventListener('keydown',e=>{if(e.key==='Escape'&&on){pauseGame();return}keys[e.key.toLowerCase()]=true});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);document.querySelector('#resume').onclick=resumeGame;document.querySelector('#quit').onclick=()=>{pause.classList.add('hidden');game.classList.add('hidden');win.classList.remove('hidden');level=0};document.querySelector('#desktop').onclick=()=>{ending.classList.add('hidden');win.classList.remove('hidden');level=0};addEventListener('mousemove',e=>{if(document.pointerLockElement===game)p.a-=e.movementX*.002});addEventListener('resize',()=>{if(renderer){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}})
+import { WebGLRenderer } from 'three'
+import { Sim } from './sim.js'
+import { Pilot } from './pilot.js'
+import { View } from './view.js'
+import { Sound } from './audio.js'
+import { Office } from './office.js'
+
+const $ = (id) => document.getElementById(id)
+const show = (id, on = true) => { $(id).hidden = !on }
+
+// ---------- Settings ----------
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
+const opts = { aspect: '4:3', crt: true, map: false, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, volume: 80, sens: 100, ...load('maze95.settings', {}) }
+const sound = new Sound()
+for (const key of ['crt', 'map', 'calm', 'captions']) {
+  $(key).checked = opts[key]
+  $(key).onchange = () => { opts[key] = $(key).checked; save('maze95.settings', opts) }
+}
+for (const key of ['volume', 'sens']) {
+  $(key).value = opts[key]
+  $(key).oninput = () => { opts[key] = +$(key).value; sound.setVolume(opts.volume / 100); save('maze95.settings', opts) }
+}
+document.querySelectorAll('[name=aspect]').forEach((r) => {
+  r.checked = r.value === opts.aspect
+  r.onchange = () => { opts.aspect = r.value; save('maze95.settings', opts) }
+})
+sound.setVolume(opts.volume / 100)
+
+// ---------- Desktop ----------
+function openWindow(id) { show(id); show('startMenu', false); $('task').classList.toggle('active', !$('props').hidden) }
+document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => openWindow(b.dataset.open) })
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => show(b.dataset.close, false) })
+$('start').onclick = (e) => { e.stopPropagation(); show('startMenu', $('startMenu').hidden) }
+$('desktop').addEventListener('click', (e) => { if (!e.target.closest('#startMenu')) show('startMenu', false) })
+function tab(name) {
+  document.querySelectorAll('[role=tab]').forEach((t) => t.setAttribute('aria-selected', t.dataset.tab === name))
+  show('tab-saver', name === 'saver'); show('tab-settings', name === 'settings')
+}
+document.querySelectorAll('[role=tab]').forEach((t) => { t.onclick = (e) => { e.preventDefault(); tab(t.dataset.tab) } })
+document.querySelector('[data-tab-go]').onclick = () => tab('settings')
+const clock = () => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }
+clock(); setInterval(clock, 10000)
+
+function offerResume() {
+  const at = load('maze95.loop', 0)
+  show('resumeRow', at > 0 && at < 10)
+}
+offerResume()
+
+// ---------- Rendering ----------
+let renderer, view
+const preview = { sim: new Sim() }
+try {
+  renderer = new WebGLRenderer({ canvas: $('view'), antialias: true })
+  view = new View(renderer)
+  preview.view = new View(new WebGLRenderer({ canvas: $('preview'), antialias: false }))
+  preview.view.resize(320, 240)
+  preview.view.build(preview.sim)
+  preview.pilot = new Pilot(preview.sim, { wander: true })
+} catch (err) {
+  console.error(err)
+  $('about').querySelector('pre').textContent = '3D Maze needs 3D graphics (WebGL), and this browser\ncould not start them.\n\nTurn on hardware acceleration in the browser settings,\nor try another browser.'
+  show('about')
+  $('ok').disabled = $('previewBtn').disabled = true
+}
+
+// ---------- Game ----------
+let state = 'menu' // menu | play | leave | pause | error | office | credits
+let quality = 1, timer = 0, flash = 0, office = null, last = 0
+let touch = matchMedia('(pointer: coarse)').matches
+addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || touch) return
+  touch = true
+  $('game').classList.add('touch'); resize()
+}, true)
+const keys = new Set(), held = new Set()
+
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const play = sound.play.bind(sound)
+sound.play = (name, o) => {
+  play(name, o)
+  if (opts.captions && CAPTIONS[name] && state !== 'menu') text('caption', CAPTIONS[name], 1.6)
+}
+const timers = {}
+function text(id, str, secs = 3.2) {
+  $(id).textContent = str
+  $(id).classList.add('on')
+  clearTimeout(timers[id])
+  timers[id] = setTimeout(() => $(id).classList.remove('on'), secs * 1000)
+}
+
+const sim = new Sim((event, data) => {
+  if (state !== 'play') return
+  if (event === 'step') { if (sim.loop >= 5) sound.play('step', { gain: 0.35 }) }
+  else if (event === 'notice') { sound.play('notice'); if (sim.cfg.need) text('message', `${Math.min(data.count, data.need)} of ${data.need}`, 1.8) }
+  else if (event === 'wake') setTimeout(() => sound.play('wake', { at: sim.node, gain: 1.4 }), 500)
+  else if (event === 'asleep') text('message', `Something is different here. ${data.left === 1 ? 'Find 1 more change.' : `Find ${data.left} changes.`}`, 4.5)
+  else if (event === 'stalk') sound.play('stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
+  else if (event === 'creep') { sound.play('creep', { gain: 0.35 + 0.5 * data.near }); flash = Math.max(flash, 0.2) }
+  else if (event === 'shade') { sound.play('shade'); flash = 0.7 }
+  else if (event === 'flee') sound.play('flee', { at: sim.node })
+  else if (event === 'caught') { sound.play('caught'); flash = 1.6; text('message', "DON'T STOP.", 2) }
+  else if (event === 'complete') { state = 'leave'; timer = 0; if (sim.loop < 9) sound.play('flip') }
+})
+
+const hints = () => ({
+  0: touch ? 'Hold ▲ to walk. ◄ ► to turn. Find the floating shape.' : 'Hold ↑ to walk.  ← → to turn.  Find the floating shape.',
+  2: touch ? 'Drag the picture to look a little to each side.' : 'Move the mouse to look a little to each side.',
+  5: touch ? 'Drag the picture to look around.' : 'Look anywhere.  A and D step sideways.',
+})
+function enter(loop) {
+  sim.load(loop)
+  view.calm = opts.calm
+  view.build(sim)
+  view.roll = 0
+  sound.ambience(sim)
+  save('maze95.loop', loop)
+  state = 'play'; timer = 0
+  keys.clear()
+  $('message').classList.remove('on')
+  if (hints()[loop]) text('message', hints()[loop], 6)
+  show('hourglass', !!sim.cfg.cursor)
+}
+const lock = () => { if (!touch) { try { $('view').requestPointerLock?.()?.catch?.(() => {}) } catch { /* optional */ } } }
+function begin(loop) {
+  sound.unlock()
+  show('desktop', false); show('game'); show('credits', false); show('lids', false)
+  $('game').classList.toggle('touch', touch)
+  if (touch) document.documentElement.requestFullscreen?.()?.catch?.(() => {})
+  resize()
+  enter(loop)
+  lock()
+}
+function toMenu() {
+  sound.stop()
+  office?.dispose(); office = null
+  document.exitPointerLock?.()
+  for (const id of ['game', 'pause', 'error', 'credits', 'lids']) show(id, false)
+  $('message').classList.remove('on')
+  show('desktop'); show('props'); offerResume()
+  state = 'menu'
+}
+const startAt = () => (!$('resumeRow').hidden && $('resumeAt').checked ? load('maze95.loop', 0) : 0)
+$('ok').onclick = $('previewBtn').onclick = () => begin(startAt())
+
+function pause() {
+  if (state !== 'play') return
+  state = 'pause'
+  keys.clear(); held.clear()
+  sound.suspend()
+  document.exitPointerLock?.()
+  show('pause'); $('resume').focus()
+}
+$('resume').onclick = () => {
+  if (state !== 'pause') return
+  show('pause', false)
+  sound.resume(); lock()
+  if (sim.loop < 5) { state = 'play'; return }
+  state = 'error'
+  show('error'); sound.play('error')
+  setTimeout(() => { if (state === 'error') { show('error', false); state = 'play' } }, 1500)
+}
+$('quit').onclick = () => { sound.resume(); toMenu() }
+
+function snap() { // the ending: cut everything
+  sound.cut()
+  sound.office()
+  document.exitPointerLock?.()
+  office = new Office(renderer, view)
+  state = 'office'
+  $('message').classList.remove('on')
+  show('hourglass', false); show('lids')
+  save('maze95.loop', 0)
+}
+const CREDITS = `2:14 AM
+
+You were only gone a few minutes.
+
+
+        M A Z E 9 5 . S C R
+
+
+Design             DeuceBucket
+Built with         three.js, 98.css
+
+Every wall, rat and sound was drawn
+or synthesised in code.
+
+It was the same maze every time.
+Mostly.
+
+
+
+The Q3 report is still not finished.
+
+
+
+Close this window to go back to work._`
+function credits() {
+  state = 'credits'
+  show('credits'); show('lids', false)
+  const el = $('creditsText')
+  el.textContent = ''
+  let i = 0
+  const type = () => { if (state !== 'credits') return; el.textContent = CREDITS.slice(0, i += 2); el.scrollTop = el.scrollHeight; if (i < CREDITS.length) setTimeout(type, 45) }
+  type()
+  $('creditsClose').focus({ preventScroll: true })
+}
+$('creditsClose').onclick = toMenu
+
+// ---------- Input ----------
+const NAMES = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', arrowright: 'right', a: 'a', d: 'd', q: 'left', e: 'right' }
+const press = (k) => {
+  if (state !== 'play') return
+  if (k === 'left' || k === 'a') sim.turn(-1)
+  if (k === 'right' || k === 'd') sim.turn(1)
+}
+const toggleMap = () => { opts.map = $('map').checked = !opts.map; save('maze95.settings', opts) }
+addEventListener('keydown', (e) => {
+  if (state === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') $('resume').click(); else if (state === 'credits') toMenu(); return }
+  if (state === 'office' && office.t > 9.6) { credits(); e.preventDefault(); return }
+  const k = NAMES[e.key.toLowerCase()]
+  if (state !== 'play') return
+  if (k) { e.preventDefault(); if (!e.repeat) { keys.add(k); press(k) } }
+  if (e.key.toLowerCase() === 'm' && !e.repeat) toggleMap()
+})
+addEventListener('keyup', (e) => keys.delete(NAMES[e.key.toLowerCase()]))
+addEventListener('blur', () => { keys.clear(); held.clear(); pause() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+let locked = false
+document.addEventListener('pointerlockchange', () => {
+  const now = !!document.pointerLockElement
+  if (locked && !now) pause()
+  locked = now
+})
+let drag = null
+const stage = $('stage')
+stage.addEventListener('pointerdown', (e) => {
+  if (state === 'office' && office.t > 9.6) { credits(); return }
+  if (state !== 'play') return
+  if (e.pointerType === 'mouse') lock()
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
+  sound.resume()
+})
+addEventListener('pointermove', (e) => {
+  if (state !== 'play') return
+  const k = 0.0023 * opts.sens / 100
+  if (document.pointerLockElement) sim.look(e.movementX * k, e.movementY * k)
+  else if (drag?.id === e.pointerId) { sim.look((e.clientX - drag.x) * k * 2.4, (e.clientY - drag.y) * k * 1.6); drag.x = e.clientX; drag.y = e.clientY }
+})
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (drag?.id === e.pointerId) drag = null })
+document.querySelectorAll('[data-pad]').forEach((b) => {
+  const k = b.dataset.pad, off = () => held.delete(k)
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); b.setPointerCapture(e.pointerId)
+    if (k === 'pause') pause(); else if (k === 'map') toggleMap(); else { held.add(k); press(k) }
+  })
+  b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off)
+  b.addEventListener('contextmenu', (e) => e.preventDefault())
+})
+
+function resize() {
+  if (!view || $('game').hidden) return
+  const portrait = innerHeight > innerWidth, H = innerHeight - (touch && portrait ? 150 : 0), W = innerWidth
+  let w = W, h = H
+  if (opts.aspect === '4:3') { w = Math.min(W, H * 4 / 3); h = w * 3 / 4 } else if (portrait) h = Math.min(H, W * 1.1)
+  w = Math.floor(w); h = Math.floor(h)
+  Object.assign(stage.style, { width: `${w}px`, height: `${h}px` })
+  view.resize(w, h, Math.min(devicePixelRatio || 1, 2) * quality, quality < 1 ? 0 : 4)
+  stage.style.setProperty('--u', `${w / 100}px`)
+  $('overlay').width = w; $('overlay').height = h
+}
+addEventListener('resize', resize)
+
+// Drop resolution on machines that cannot keep up, rather than running slowly.
+let slow = 0, settle = 0
+function adapt(ms) {
+  if (++settle < 20 || ms > 1000) return
+  slow = slow * 0.9 + ms * 0.1
+  if (slow > 38 && quality > 0.3) { quality = Math.max(0.3, quality * 0.7); slow = settle = 0; resize() }
+}
+
+// ---------- Overlay map: always shows the maze you remember ----------
+function drawMap() {
+  const c = $('overlay').getContext('2d'), { width: w, height: h } = $('overlay')
+  c.clearRect(0, 0, w, h)
+  if (!opts.map || state === 'office' || state === 'credits' || state === 'menu') return
+  const s = Math.floor(Math.min(w, h) * 0.055), ox = Math.floor((w - s * 10) / 2), oy = Math.floor((h - s * 10) / 2)
+  const X = (x) => ox + x * s, Y = (z) => oy + sim.maze.layoutRow(z) * s
+  c.strokeStyle = sim.loop >= 7 ? '#ff5050' : '#ffffff'; c.lineWidth = 1.5; c.beginPath()
+  for (let r = 0; r < 10; r++) for (let x = 0; x < 10; x++) {
+    const z = sim.maze.first[r], open = (a, b) => b >= 0 && b < 10 && sim.maze.open(a, sim.maze.first[b])
+    if (!sim.maze.open(x, z)) continue
+    const px = ox + x * s, py = oy + r * s
+    if (!open(x, r - 1)) { c.moveTo(px, py); c.lineTo(px + s, py) }
+    if (!open(x, r + 1)) { c.moveTo(px, py + s); c.lineTo(px + s, py + s) }
+    if (!open(x - 1, r)) { c.moveTo(px, py); c.lineTo(px, py + s) }
+    if (!open(x + 1, r)) { c.moveTo(px + s, py); c.lineTo(px + s, py + s) }
+  }
+  c.stroke()
+  const dot = (x, z, f, k = 0.16) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), Y(z), s * k, 0, 7); c.fill() }
+  if (sim.node.awake) dot(sim.node.x, sim.node.z, '#c0c0ff')
+  sim.rats.forEach((r) => dot(r.x, r.z, '#a08060', 0.1))
+  if (sim.shade.on) dot(sim.shade.x, sim.shade.z, '#000000', 0.2)
+  if (sim.stalker.on) dot(sim.stalker.x, sim.stalker.z, '#000000', 0.24)
+  const p = sim.player
+  c.save(); c.translate(X(p.x), Y(p.z)); c.rotate(-sim.viewYaw); c.fillStyle = '#ffff00'
+  c.beginPath(); c.moveTo(0, -s * 0.34); c.lineTo(s * 0.22, s * 0.26); c.lineTo(-s * 0.22, s * 0.26); c.fill(); c.restore()
+}
+
+// ---------- Main loop ----------
+const glass = { x: 40, y: 40, wait: 0 }
+function step(dt) {
+  const on = (k) => keys.has(k) || held.has(k)
+  sim.input.fwd = on('up') - on('down')
+  sim.input.turn = on('right') - on('left')
+  sim.input.strafe = on('d') - on('a')
+  sim.input.look = !!drag
+  sim.update(dt)
+}
+function frame(now) {
+  requestAnimationFrame(frame)
+  const ms = now - last || 0, dt = Math.min(0.2, ms / 1000)
+  last = now
+  if (!view) return
+  if (state === 'menu') {
+    if ($('props').hidden || $('tab-saver').hidden) return
+    preview.pilot.update(dt); preview.sim.update(dt)
+    if (preview.sim.done) { preview.sim.load(0); preview.view.build(preview.sim); preview.pilot.goal = null }
+    preview.view.sync(dt); preview.view.render({ crt: 0 })
+    return
+  }
+  if (state === 'office' || state === 'credits') {
+    const open = office.update(dt, stage.clientWidth / stage.clientHeight)
+    office.events.forEach((n) => sound.play(n))
+    office.render()
+    $('lids').style.setProperty('--shut', 1 - open)
+    if (state === 'office' && office.t > 16) credits()
+    drawMap()
+    return
+  }
+  adapt(ms)
+  timer += dt
+  flash = Math.max(0, flash - dt * 1.6)
+  let fade = 1, white = 0
+  if (state === 'play') { for (let t = dt; t > 0 && state === 'play'; t -= 0.034) step(Math.min(t, 0.034)); fade = Math.min(1, timer / 0.6) }
+  if (state === 'leave') {
+    // Touching the shape turns the room over, then the next maze begins.
+    if (sim.loop === 9) {
+      flash = 1.5; white = Math.max(0, timer - 0.55) * 3
+      if (timer > 0.9) { snap(); return }
+    } else {
+      const k = Math.min(1, timer / 1.3), e = k * k * (3 - 2 * k)
+      view.roll = Math.PI * e
+      fade = 1 - Math.max(0, (timer - 1.1) / 0.6)
+      if (timer > 1.7) { enter(sim.loop + 1); fade = 0 }
+    }
+  }
+  const p = sim.player
+  sound.listen(p, sim.viewYaw)
+  view.sync(state === 'pause' || state === 'error' ? 0 : dt)
+  // Now and then the picture tears, for one or two frames.
+  const tear = sim.cfg.glitch && Math.sin(timer * 1.7) * Math.sin(timer * 4.3 + 1) > 0.88 ? sim.cfg.glitch * 2 : 0
+  const close = sim.stalker.on ? Math.max(0, 1 - sim.stalker.gap / 2.2) * 0.7 : 0
+  view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white), crt: opts.crt ? 1 : 0 })
+  if (sim.cfg.cursor && state === 'play' && (glass.wait -= dt) < 0) {
+    glass.wait = 0.05 + Math.random() * 0.22
+    glass.x = stage.clientWidth * (0.8 + Math.sin(timer * 0.21) * 0.15); glass.y = stage.clientHeight * (0.12 + Math.sin(timer * 0.33) * 0.08)
+    $('hourglass').style.transform = `translate(${glass.x}px, ${glass.y}px)`
+  }
+  drawMap()
+}
+requestAnimationFrame(frame)
+
+if (import.meta.env.DEV) window.maze = { sim, view, begin, enter, snap, step, Pilot, get state() { return state }, get office() { return office } }

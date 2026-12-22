@@ -1,0 +1,30 @@
+# Maze95
+
+A 3D maze screen saver for your browser: https://deucebucket.github.io/maze95/
+
+| | Keyboard and mouse | Phone |
+|---|---|---|
+| Walk, step back | Up / Down or W / S | ▲ ▼ |
+| Turn | Left / Right | ◄ ► |
+| Look (later on) | Mouse | Drag the picture |
+| Overlay map | M | Map |
+| Pause | Esc | Menu |
+
+Settings has picture shape, CRT effect, reduced flashing, and captions for sounds.
+
+## Development
+
+```
+npm install
+npm run dev
+npm test        # a bot plays every loop using the player's own inputs
+npm run build
+```
+
+- `src/loops.js`: what changes in each loop (start here to add things)
+- `src/sim.js`, `src/maze.js`: game rules, no rendering
+- `src/view.js`, `src/textures.js`, `src/office.js`: graphics, all drawn in code
+- `src/audio.js`: synthesised sound
+- `src/main.js`: menu, input, main loop
+
+Pushing to `main` runs the tests and deploys to GitHub Pages.
