@@ -3,11 +3,12 @@
 import { Maze, DIRS, yawOf, dirOfYaw, wrap, rng } from './maze.js'
 import { LOOPS, DEEP } from './loops.js'
 import { deal } from './scenes.js'
-import { FILES, THINGS } from './story.js'
+import { MESSAGES, THINGS } from './story.js'
 import { LURES } from './props.js'
 
 const TURN_TIME = 0.42
 const LOOK_LIMIT = 0.5
+export const STILL = 8 // seconds of trusting him
 
 export class Sim {
   constructor(emit = () => {}) {
@@ -22,6 +23,7 @@ export class Sim {
   load(loop, seed = Math.floor(Math.random() * 2 ** 31), seen) {
     this.fails = 0
     this.nerve = 1
+    this.mail = 0
     this.begin(loop, LOOPS[loop], seed, seen)
   }
 
@@ -38,6 +40,8 @@ export class Sim {
     this.done = false
     this.pressed = !!cfg.deep
     this.near = null
+    this.mailAt = 9
+    this.still = 0
     this.dark = { on: false, until: 0, next: cfg.dark ? cfg.dark.every * 0.6 : Infinity, step: 0 }
     this.visitor = { on: false, x: 0, z: 0, until: 0 }
     this.lit = 0
@@ -93,7 +97,7 @@ export class Sim {
       const back = (w.dir + 2) % 4, len = Math.min(4, m.run(w.x, w.z, back))
       this.rats.push(rat(r.kind, { x: w.x, z: w.z }, { x: w.x + DIRS[back][0] * len, z: w.z + DIRS[back][1] * len }, r))
     }
-    // Something to read, and things to use, on shelves where you will pass them.
+    // Things to use, on shelves where you will pass them.
     this.items = []
     const shelf = (item) => {
       const w = spread(m.endWalls(1))
@@ -103,8 +107,7 @@ export class Sim {
       return true
     }
     if (!cfg.deep) {
-      if (!shelf({ kind: 'file', id: this.loop, prop: FILES[this.loop].prop, verb: 'Read' })) return false
-      for (const t of THINGS[this.loop]) shelf({ kind: 'thing', ...t })
+      for (const t of THINGS[this.loop]) shelf(t)
     }
     // At the end of a long hall, something that might be someone.
     this.lures = []
@@ -264,6 +267,8 @@ export class Sim {
     if (this.cfg.shift) this.updateShift()
     this.updateNode()
     this.updateNear()
+    this.updateMail()
+    this.updateStill(dt)
     this.updateNerve(dt)
     if (this.pending) { const go = this.pending; this.pending = null; this[go]() }
   }
@@ -300,7 +305,28 @@ export class Sim {
     this.emit('rise')
   }
 
-  // ---------- Things to read and use ----------
+  // ---------- Messages: they come to you, a few to a level ----------
+  updateMail() {
+    const list = MESSAGES[this.loop], m = list[this.mail]
+    if (this.cfg.deep || !m || this.time < this.mailAt) return
+    this.mail++
+    this.mailAt = this.time + 14
+    if (m.then === 'dark' && this.cfg.dark) this.dark.next = this.time + 2.2
+    this.emit('message', { ...m, id: `${this.loop}-${this.mail - 1}` })
+  }
+
+  // The other way out. Once he has asked, on the last level, stand still and let him reach you.
+  updateStill(dt) {
+    if (this.loop !== 9 || this.cfg.deep || !this.mail) return
+    this.still = this.player.moved > 0.1 * dt ? Math.max(0, this.still - dt * 4) : this.still + dt
+    if (this.still < 1.5) return
+    this.follower.gap = Math.max(0.75, this.follower.gap - dt * 0.4)
+    this.nerve = Math.max(this.nerve, 0.3)
+    this.dark.next = Math.max(this.dark.next, this.time + 5)
+    if (this.still > STILL) { this.done = true; this.emit('woken') }
+  }
+
+  // ---------- Things to use ----------
   updateNear() {
     const p = this.player
     this.near = this.items.find((o) => !o.used && Math.hypot(o.x - p.x, o.z - p.z) < 1.1 && this.facing(o.x, o.z) > (this.free ? 0.6 : 0.1)) || null
@@ -310,7 +336,7 @@ export class Sim {
     if (!o || this.done || this.fainted) return null
     o.used = true
     this.near = null
-    if (o.kind === 'file' || o.does === 'calm') this.soothe(0.25)
+    if (o.does === 'calm') this.soothe(0.25)
     if (o.does === 'light') { this.soothe(0.35); this.lit = 20; if (this.cfg.dark) this.dark.next = this.time + this.cfg.dark.every * 1.5 }
     if (o.does === 'dark' && this.cfg.dark) this.dark.next = this.time + 0.6
     this.emit('use', o)

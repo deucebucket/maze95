@@ -89,7 +89,7 @@ export class Sound {
       rise: () => [262, 330, 392, 523].forEach((f, i) => T(f, t + i * 0.12, 0.9, { type: 'triangle', gain: 0.1 })),
       wade: () => { Z(t, 0.3, { f: 480, q: 0.9, gain: 0.42, attack: 0.05, to: 1100 }); Z(t + 0.16, 0.3, { f: 900, q: 1.2, gain: 0.18, attack: 0.04, to: 350 }) },
       drip: () => { T(900, t, 0.09, { gain: 0.12, to: 1500 }); T(1300, t + 0.07, 0.1, { gain: 0.05, to: 800 }) },
-      paper: () => { Z(t, 0.12, { f: 2600, q: 0.7, gain: 0.2, attack: 0.03 }); Z(t + 0.13, 0.16, { f: 1900, q: 0.7, gain: 0.16, attack: 0.05 }) },
+      message: () => { T(587, t, 0.16, { type: 'triangle', gain: 0.2 }); T(440, t + 0.15, 0.34, { type: 'triangle', gain: 0.2 }) },
       lamp: () => { Z(t, 0.02, { f: 2400, gain: 0.4 }); T(330, t + 0.03, 1, { type: 'triangle', gain: 0.07 }) },
       gulp: () => { T(180, t, 0.14, { gain: 0.25, to: 320 }); T(170, t + 0.3, 0.14, { gain: 0.25, to: 300 }) },
       dial: () => { T(350, t, 1.3, { gain: 0.09, attack: 0.02 }); T(440, t, 1.3, { gain: 0.09, attack: 0.02 }) },

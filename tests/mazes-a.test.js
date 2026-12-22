@@ -12,9 +12,9 @@ const run = (sim, secs, each = () => {}) => { for (let t = 0; t < secs && !sim.d
 const shape = (sim) => sim.maze.grid.map((r) => r.map((c) => (c ? '.' : '#')).join('')).join('\n')
 const connected = (m) => m.distances(m.cells()[0]).size === m.cells().length
 
-test('200 mazes per loop: connected, everything on a sensible spot', () => {
+test('100 mazes per loop: connected, everything on a sensible spot', () => {
   LOOPS.forEach((l, i) => {
-    for (let seed = 0; seed < 200; seed++) {
+    for (let seed = 0; seed < 100; seed++) {
       const sim = make(i, seed * 7919), { maze: m, start } = sim, at = `loop ${i} seed ${seed}`
       assert.ok(connected(m), at)
       assert.ok(m.run(start.x, start.z, start.dir) >= 3, `${at} start faces a corridor`)

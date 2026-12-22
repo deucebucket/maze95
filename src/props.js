@@ -75,13 +75,8 @@ export const PROPS = {
     return [...wire, ball(0.17, 0.2, 0.08, -0.12, 0.46, 0.05, white), ball(0.17, 0.2, 0.08, 0.12, 0.46, 0.05, white), ball(0.075, 0.1, 0.04, -0.1, 0.5, 0.085, 0x101010), ball(0.075, 0.1, 0.04, 0.1, 0.5, 0.085, 0x101010), [0.17, 0.035, 0.03, -0.12, 0.68, 0.06, 0x202020, 'smooth', 'box', 0, 0, -0.3], [0.17, 0.035, 0.03, 0.12, 0.68, 0.06, 0x202020, 'smooth', 'box', 0, 0, 0.3]]
   })(),
 
-  // Things you can pick up and read.
-  note: [[0.3, 0.3, 0.03, 0, 0, 0, 0xf4e460, 'smooth', 'box', -0.2], face('sticky', 0.3, 0.3, 0, 0, 0.018).concat(-0.2)],
+  // Paper.
   memo: [[0.28, 0.36, 0.025, 0, 0, 0, 0x8a5c34, 'wood', 'box', -0.2], face('text', 0.24, 0.31, 0, 0.01, 0.016).concat(-0.2), [0.12, 0.04, 0.03, 0, 0.325, -0.03, steel]],
-  timecard: [[0.22, 0.38, 0.012, 0, 0, 0, 0xf4ecd0, 'smooth', 'box', -0.2], face('timecard', 0.22, 0.38, 0, 0, 0.008).concat(-0.2)],
-  slip: [[0.28, 0.34, 0.02, 0, 0, 0, 0xf0a0b0, 'smooth', 'box', -0.2], face('slip', 0.28, 0.34, 0, 0, 0.012).concat(-0.2)],
-  tape: [[0.42, 0.27, 0.06, 0, 0, 0, 0x2a2a30, 'smooth', 'box', -0.2], face('tape', 0.4, 0.26, 0, 0.005, 0.033).concat(-0.2)],
-  disk: [[0.34, 0.34, 0.03, 0, 0, 0, 0x203878, 'smooth', 'box', -0.2], face('disk', 0.34, 0.34, 0, 0, 0.018).concat(-0.2)],
   photo: [[0.32, 0.34, 0.015, 0, 0, 0, white, 'smooth', 'box', -0.2], face('photo', 0.32, 0.34, 0, 0, 0.01).concat(-0.2)],
 
   // Pareidolia. Honest objects whose outline, down a dark hall, is something else.

@@ -90,7 +90,7 @@ test('stopping while hunted ends in a blackout, and coming round is kinder', () 
 test('levels 1 to 4 can never be failed, 5 to 10 can, and only after minutes', () => {
   for (let loop = 0; loop < 10; loop++) {
     const sim = make(loop, 4)
-    sim.updatePresence = () => {}
+    sim.updatePresence = sim.updateStill = () => {} // standing still is its own ending on level 10
     let t = 0
     while (t < 900 && !sim.fainted) { sim.update(0.1); t += 0.1 }
     assert.equal(sim.fainted, loop >= 4, `loop ${loop}`)

@@ -6,7 +6,7 @@ A 3D maze screen saver for your browser: https://deucebucket.github.io/maze95/
 |---|---|---|
 | Walk | Up / Down or W / S | Left thumb: thumbstick |
 | Turn, look | Left / Right, later the mouse | Right thumb: swipe |
-| Read or use something | E | Tap |
+| Use something | E | Tap |
 | Pause | Esc | Menu |
 
 Settings (in the menu, and from the pause window) covers sound, picture, comfort and controls.

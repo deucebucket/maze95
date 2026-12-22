@@ -84,7 +84,7 @@ export class Stage {
       this.group.add(root)
       return { scene, parts, cx: cell.x + 0.5, cz: cell.z + 0.5, dx, dz }
     })
-    // Pages and useful things, each on its own little shelf.
+    // Useful things, each on its own little shelf.
     this.shelves = sim.items.map((o) => {
       const root = new THREE.Group(), prop = propMesh(o.prop), shelf = propMesh('shelf'), box = prop.geometry.boundingBox
       root.position.set(o.x, 0.36, o.z); root.rotation.y = yawOf(o.dir)
@@ -121,10 +121,8 @@ export class Stage {
     const { sim } = this, p = sim.player
     for (const { o, prop, size } of this.shelves) {
       const near = sim.near === o
-      if (o.kind === 'file') prop.visible = !o.used
       prop.material.color.setScalar(o.used ? 0.6 : near ? 1.25 + Math.sin(time * 6) * 0.2 : 1)
       prop.scale.setScalar(size * (near ? 1.1 : 1))
-      if (o.kind === 'file') prop.rotation.y = Math.sin(time * 1.2) * 0.12
       if (o.prop === 'phone' && !o.used && time % 3 < 1) prop.rotation.z = Math.sin(time * 60) * 0.04
     }
     for (const { l, root, mesh, glints } of this.lures) {

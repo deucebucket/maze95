@@ -5,6 +5,7 @@ import { LOOPS } from '../src/loops.js'
 import { Sim } from '../src/sim.js'
 import { catalog, PROPS, arrange } from '../src/scenes.js'
 import { Pilot } from '../src/pilot.js'
+import { MESSAGES } from '../src/story.js'
 
 const DT = 1 / 60
 const make = (loop, seed, emit) => { const s = new Sim(emit); s.load(loop, seed); return s }
@@ -26,10 +27,10 @@ test('scenes sit in solid wall beside a corridor, and stay there when the maze m
   }
 })
 
-test('every level has its page, within reach, and things do what they say', () => {
-  for (let loop = 0; loop < 10; loop++) for (let seed = 0; seed < 25; seed++) {
+test('things on shelves are within reach and do what they say', () => {
+  for (let loop = 1; loop < 10; loop++) for (let seed = 0; seed < 25; seed++) {
     const sim = make(loop, seed * 77), at = `loop ${loop} seed ${seed}`
-    assert.equal(sim.items.filter((o) => o.kind === 'file' && o.id === loop).length, 1, at)
+    assert.ok(sim.items.length >= 1, at)
     for (const o of sim.items) {
       const p = sim.player
       Object.assign(p, { x: o.cell.x + 0.5, z: o.cell.z + 0.5, cell: { ...o.cell }, yaw: yawOf(o.dir), look: 0 })
@@ -37,11 +38,39 @@ test('every level has its page, within reach, and things do what they say', () =
       sim.updateNear()
       assert.equal(sim.near, o, `${at} ${o.prop}`)
       assert.equal(sim.use(), o)
-      if (o.kind === 'file' || o.does === 'calm' || o.does === 'light') assert.ok(sim.nerve > 0.6)
+      if (o.does === 'calm' || o.does === 'light') assert.ok(sim.nerve > 0.6)
       sim.updateNear()
       assert.notEqual(sim.near, o)
     }
   }
+})
+
+test('messages arrive by themselves, in order, and do not start over after a blackout', () => {
+  for (let loop = 0; loop < 10; loop++) {
+    const got = [], sim = make(loop, 3, (e, m) => { if (e === 'message') got.push(m.text) })
+    sim.updatePresence = sim.updateStill = () => {}
+    for (let t = 0; t < 10; t += DT) sim.update(DT)
+    assert.equal(got.length, 1, `loop ${loop} first one within ten seconds`)
+    sim.retry(4)
+    for (let t = 0; t < 60; t += DT) sim.update(DT)
+    assert.deepEqual(got, MESSAGES[loop].map((m) => m.text))
+  }
+  for (const m of MESSAGES.flat()) assert.ok(m.text && m.was && m.at)
+})
+
+test('holding still on the last level is the other way out, and only once asked', () => {
+  for (let loop = 5; loop < 10; loop++) {
+    const events = [], sim = make(loop, 6, (e) => events.push(e))
+    if (loop < 9) sim.updatePresence = () => {}
+    for (let t = 0; t < 8.5; t += DT) sim.update(DT)
+    assert.ok(!sim.done, 'not before he asks')
+    for (let t = 0; t < 12; t += DT) sim.update(DT)
+    assert.equal(events.includes('woken'), loop === 9, `loop ${loop}`)
+  }
+  const sim = make(9, 6), pilot = new Pilot(sim), events = []
+  sim.emit = (e) => events.push(e)
+  while (!sim.done && sim.time < 300) { pilot.update(DT); sim.update(DT) }
+  assert.ok(events.includes('complete') && !events.includes('woken'), 'a player who keeps moving never triggers it')
 })
 
 test('holes drop you into the deep maze and its way out brings you back', () => {

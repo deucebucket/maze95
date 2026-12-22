@@ -13,7 +13,7 @@
       <div id="icons">
         <button class="icon" data-open="props"><i class="ico maze"></i><span>3D Maze</span></button>
         <button class="icon" data-open="about"><i class="ico note"></i><span>Read Me</span></button>
-        <button class="icon" data-open="room" id="roomIcon" hidden><i class="ico dir"></i><span>Room 14</span></button>
+        <button class="icon" id="logIcon" hidden><i class="ico im"></i><span>Messages</span></button>
       </div>
 
       <section class="window" id="props" aria-labelledby="props-title">
@@ -70,7 +70,7 @@ Find the floating shape at the end of the maze.
 Up / W      Walk
 Down / S    Step back
 Left, Right Turn
-E           Read or use something
+E           Use something
 Esc         Pause
 
 On a phone: left thumb walks, right thumb looks,
@@ -83,9 +83,9 @@ Settings can turn most of that down.
 Best with the lights off and headphones on.</pre></div>
       </section>
 
-      <section class="window" id="room" aria-labelledby="room-title" hidden>
-        <div class="title-bar"><h2 class="title-bar-text" id="room-title">C:\ROOM14</h2><div class="title-bar-controls"><button aria-label="Close" data-close="room"></button></div></div>
-        <div class="window-body"><ul id="roomList"></ul></div>
+      <section class="window" id="log" aria-labelledby="log-title" hidden>
+        <div class="title-bar"><h2 class="title-bar-text" id="log-title">Messages from ROOM15</h2><div class="title-bar-controls"><button aria-label="Close" data-close="log"></button></div></div>
+        <div class="window-body"><dl id="logList"></dl></div>
       </section>
 
       <footer id="taskbar"><button id="start"><i class="flag"><u></u><u></u><u></u><u></u></i>Start</button><button id="task" class="active" data-open="props">Display Properties</button><time id="clock"></time></footer>
@@ -100,9 +100,9 @@ Best with the lights off and headphones on.</pre></div>
         <i id="hourglass" hidden></i>
         <button id="use" hidden></button>
         <div id="lids" hidden><i></i><i></i></div>
-        <div class="window" id="page" role="dialog" aria-labelledby="page-title" hidden>
-          <div class="title-bar"><h2 class="title-bar-text" id="page-title"></h2><div class="title-bar-controls"><button aria-label="Close" id="pageClose"></button></div></div>
-          <div class="window-body"><pre class="notepad" id="pageText"></pre><div class="buttons"><button id="pageOk" class="default">Put it down</button></div></div>
+        <div class="window" id="im" role="status" hidden>
+          <div class="title-bar"><div class="title-bar-text">Message from ROOM15</div><div class="title-bar-controls"><button aria-label="Close" id="imClose" tabindex="-1"></button></div></div>
+          <div class="window-body"><small id="imTime"></small><p id="imText"></p></div>
         </div>
         <div class="window dialog" id="pause" role="dialog" aria-labelledby="pause-title" hidden>
           <div class="title-bar"><h2 class="title-bar-text" id="pause-title">3D Maze</h2></div>
