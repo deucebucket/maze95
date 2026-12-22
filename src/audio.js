@@ -88,7 +88,7 @@ export class Sound {
       fall: () => { T(420, t, 2, { gain: 0.22, to: 38 }); Z(t, 1.9, { f: 1400, to: 90, gain: 0.3, attack: 0.1 }); T(41, t + 1.7, 1.2, { gain: 0.4, to: 33 }) },
       rise: () => [262, 330, 392, 523].forEach((f, i) => T(f, t + i * 0.12, 0.9, { type: 'triangle', gain: 0.1 })),
       wade: () => { Z(t, 0.3, { f: 480, q: 0.9, gain: 0.42, attack: 0.05, to: 1100 }); Z(t + 0.16, 0.3, { f: 900, q: 1.2, gain: 0.18, attack: 0.04, to: 350 }) },
-      drip: () => { T(900, t, 0.09, { gain: 0.12, to: 1500 }); T(1300, t + 0.07, 0.1, { gain: 0.05, to: 800 }) },
+      drip: () => { const k = 0.6 + Math.random() * 0.6; T(820 * k, t, 0.08, { gain: 0.13, to: 1350 * k }); T(1200 * k, t + 0.06 + Math.random() * 0.05, 0.14, { gain: 0.045, to: 760 * k }) },
       message: () => { T(587, t, 0.16, { type: 'triangle', gain: 0.2 }); T(440, t + 0.15, 0.34, { type: 'triangle', gain: 0.2 }) },
       lamp: () => { Z(t, 0.02, { f: 2400, gain: 0.4 }); T(330, t + 0.03, 1, { type: 'triangle', gain: 0.07 }) },
       gulp: () => { T(180, t, 0.14, { gain: 0.25, to: 320 }); T(170, t + 0.3, 0.14, { gain: 0.25, to: 300 }) },
@@ -168,7 +168,7 @@ export class Sound {
       this.every(4, 9, () => this.play('whisper', { at: spot(), gain: 0.9, muffle: 1500 }))
       return
     }
-    if (sim.cfg.blood) this.every(1.2, 3.5, () => this.play('drip', { at: spot(), gain: 0.9 }))
+    if (L >= 3) this.every(3, 15 - L, () => this.play('drip', { at: spot(), gain: 0.8, muffle: 1300 })) // more of it, somewhere
     if (L >= 2) this.room(0.05 + L * 0.012, L >= 5 ? 0.012 + (L - 5) * 0.005 : 0)
     for (const o of sim.odd) if (o.sound) {
       const at = { x: o.cell.x + 0.5, z: o.cell.z + 0.5 }, [a, b] = { tick: [1, 1], keyboard: [2, 4], mail: [4, 7], phone: [5, 8], alarm: [5, 7] }[o.sound]

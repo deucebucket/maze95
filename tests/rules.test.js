@@ -58,7 +58,7 @@ test('late mazes rearrange out of sight and stay connected', () => {
     let shifts = 0
     const sim = make(loop, seed, (e) => { if (e === 'shift') shifts++ }), before = shape(sim)
     for (let k = 0; k < 40; k++) {
-      sim.time += LOOPS[loop].shift + 1
+      sim.time += LOOPS[loop].shift * 1.5 + 1
       const p = sim.player, was = sim.maze.grid.map((r) => [...r])
       sim.updateShift()
       assert.ok(connected(sim.maze))

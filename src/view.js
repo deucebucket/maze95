@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { DIRS, yawOf, rng } from './maze.js'
 import { Stage, propMesh } from './stage.js'
-import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite, bloodTexture, drippedTexture } from './textures.js'
+import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite, bloodTexture, drippedTexture, puddleTexture } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
 const shared = { uTime: { value: 0 }, uBreathe: { value: 0 }, uTwist: { value: 0 }, uBend: { value: new THREE.Vector2() } }
@@ -189,17 +189,20 @@ export class View {
     // A steady random number per place, so each spot keeps its look when the maze moves.
     const dice = (x, z, d) => { let n = Math.imul(x + 7, 374761393) ^ Math.imul(z + 13, 668265263) ^ Math.imul(d + 3, 1274126177) ^ sim.seed; n = Math.imul(n ^ (n >>> 13), 1103515245); return ((n ^ (n >>> 16)) >>> 0) / 4294967296 }
     // The place wears out as the levels go by: later loops draw more damaged versions.
-    const worn = 0.06 + sim.loop * 0.055
+    // The first two are the screen saver as it was: not a mark on it.
+    const tidy = sim.loop < 2, worn = tidy ? 0 : 0.03 + (sim.loop - 2) * 0.07
     const variant = (name, x, z, d) => {
       const n = VARIETY[name]
       if (!n) return name
+      if (sim.loop === 0) return `${name}~${name === 'floor' ? 1 : 0}`
       const a = dice(x, z, d + 10), b = dice(x, z, d + 20), clean = { brick: 6, rust: 6, ceiling: 4 }[name]
+      if (name === 'floor') { const list = a < worn * 1.4 ? [0, 3, 6, 7] : [1, 2, 4, 5, 8]; return `floor~${list[Math.floor(b * list.length)]}` }
       return `${name}~${clean ? (a < worn ? clean + Math.floor(b * (n - clean)) : Math.floor(b * clean)) : Math.floor(b * n)}`
     }
     const wallName = (x, z, d) => {
       const hit = faces.get(`${x},${z},${d}`)
       if (hit) return hit
-      const n = Math.abs(x * 31 + z * 17 + d * 7) % 23 // scenes at the edge have negative places
+      const n = Math.floor(dice(x, z, d + 40) * 23)
       if (cfg.corrupt && n < 4) return ['static', 'clouds', 'e404', 'wood'][n]
       if (cfg.pipes && n % 3 === 0) return n % 2 ? 'bsodRed' : 'note'
       return cfg.wall || 'brick'
@@ -232,7 +235,7 @@ export class View {
     for (const { x, z } of [...maze.cells(), ...sim.scenes.flatMap((s) => s.cells)]) {
       const h = 0.5 - cfg.inset - (niche.has(`${x},${z}`) ? 0.02 : 0) // never share a plane with the wall behind
       const cx = x + 0.5, cz = z + 0.5
-      const tile = cfg.ceiling === 'deep' ? 'deep' : cfg.ceiling === 'stained' && dice(x, z, 5) < 0.2 + sim.loop * 0.03 ? 'stained' : 'ceiling'
+      const tile = cfg.ceiling === 'deep' ? 'deep' : cfg.ceiling === 'stained' && dice(x, z, 5) < (sim.loop - 2) * 0.06 ? 'stained' : 'ceiling'
       // Turn each stain a different way.
       const spin = Math.floor(dice(x, z, 6) * 4), uv = [[0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]]
       const up = cfg.flip ? tile : 'floor', down = cfg.flip ? 'floor' : tile
@@ -304,6 +307,40 @@ export class View {
     if (m) { m.userData.age = 0; m.position.set(x, this.sim.cfg.blood + 0.012, z) }
   }
 
+  // One leak: a wet patch above, a puddle below, and between them the drop and its ring.
+  // Water falls the way water falls, so when you are walking on the ceiling it goes up.
+  leak(d) {
+    const { cfg } = this.sim, low = cfg.flip ? 0.995 : 0.005, high = 1 - low, red = cfg.blood && !this.tame
+    const flat = (map, size, y, opacity) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size * d.squash), new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }))
+      m.rotation.set(-Math.PI / 2, 0, d.spin); m.position.set(d.x, y, d.z)
+      this.scene.add(m)
+      return m
+    }
+    const tone = cfg.deep ? 'slime' : 'water', tint = red ? 0xa01418 : cfg.deep ? 0x90e0b8 : 0xc4d8e0
+    if (!cfg.blood) flat(puddleTexture(d.v, tone), d.size, low, 1)
+    if (!d.dry) flat(puddleTexture((d.v + 1) % 6, tone), d.size * 0.5, high, 0.6).material.color.set(red ? 0x801010 : 0xffffff)
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), new THREE.MeshBasicMaterial({ color: tint }))
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 16), new THREE.MeshBasicMaterial({ color: tint, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+    ring.rotation.x = -Math.PI / 2; ring.position.set(d.x, cfg.flip ? 0.99 : (cfg.blood || 0) + 0.01, d.z)
+    this.scene.add(drop, ring)
+    return { d, drop, ring }
+  }
+  updateLeaks(time) {
+    const { cfg } = this.sim
+    for (const { d, drop, ring } of this.drips) {
+      const left = d.next - time, age = time - d.last
+      drop.visible = !d.dry && left < 1.3
+      if (drop.visible) { // it swells, lets go, and falls
+        const fall = Math.max(0, 1 - left / 0.42) ** 2, y = 0.99 - fall * (0.98 - cfg.blood), grow = Math.min(1, (1.3 - left) / 0.8)
+        drop.position.set(d.x, cfg.flip ? 1 - y : y, d.z)
+        drop.scale.set(grow, grow * (1 + fall * 2), grow)
+      }
+      ring.visible = age < 0.7
+      if (ring.visible) { ring.scale.setScalar(0.01 + age * d.size * 0.5); ring.material.opacity = 0.7 - age }
+    }
+  }
+
   // A picture standing in the world.
   board(map, w, h, opts = {}) {
     const mat = new THREE.MeshBasicMaterial({ map, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, ...opts })
@@ -370,6 +407,7 @@ export class View {
     if (elder) for (const b of this.bodies) { b.geometry.dispose(); b.geometry = new THREE.PlaneGeometry(1, 1); b.material.map = sprite('elder') }
     this.visitMesh = this.board(sprite(cfg.deep ? 'elder' : 'shade'), 0.4, 1, { fog: false })
     this.pits = sim.traps.map((t) => { const m = this.board(sprite('pit'), 0.56, 0.56, { fog: false }); m.rotation.x = -Math.PI / 2; m.position.set(t.x, 0.006, t.z); return { m, t } })
+    this.drips = sim.drips.map((d) => this.leak(d))
     this.creepMesh = this.board(wallTexture('rust'), 1, 1)
     this.pipes = cfg.pipes ? pipes || new Pipes(maze) : null
     if (this.pipes) this.scene.add(this.pipes.group)
@@ -387,15 +425,17 @@ export class View {
     const to = cfg.nerve ? 1 - sim.nerve : Math.min(1, time / 100)
     this.sunk += (to - this.sunk) * (1 - Math.exp(-dt * 2))
     const mild = (this.calm ? 0.2 : 1), gone = Math.min(1.4, 0.4 + this.sunk + this.surge * 0.5), lean = (0.4 + 0.6 * this.sunk) * mild
-    shared.uTwist.value = Math.sin(time * 0.29) * cfg.twist * gone * mild
-    shared.uBend.value.set(Math.sin(time * 0.23 + 1), Math.cos(time * 0.17) * 0.6).multiplyScalar(cfg.twist * 0.22 * gone * mild)
+    const t = time + sim.phase // no two plays lean the same way at the same moment
+    shared.uTwist.value = Math.sin(t * 0.29) * cfg.twist * gone * mild
+    shared.uBend.value.set(Math.sin(t * 0.23 + 1), Math.cos(t * 0.17) * 0.6).multiplyScalar(cfg.twist * 0.22 * gone * mild)
     const sway = this.calm ? cfg.sway * 0.25 : cfg.sway
-    camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(time * 0.9) * 0.006 * sway, p.z)
-    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway + Math.sin(time * 0.37) * cfg.tilt * lean)
-    camera.fov = this.fov + Math.sin(time * 0.53) * cfg.zoom * lean
+    camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(t * 0.9) * 0.006 * sway, p.z)
+    camera.rotation.set(p.pitch + Math.sin(t * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(t * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(t * 0.31) * 0.014 * sway + Math.sin(t * 0.37) * cfg.tilt * lean)
+    camera.fov = this.fov + Math.sin(t * 0.53) * cfg.zoom * lean
     camera.updateProjectionMatrix()
 
     this.stage.update(dt, time)
+    this.updateLeaks(time)
     const n = this.nodeMesh
     n.position.set(node.x, 0.5 + Math.sin(time * 1.7) * 0.04, node.z)
     const face = (m) => { m.rotation.y = Math.atan2(p.x - m.position.x, p.z - m.position.z) }
@@ -484,7 +524,7 @@ export class View {
   // How far gone the picture is: the level sets the most, your depth how much of it. In slow waves.
   depth() {
     const { cfg, time } = this.sim
-    const d = cfg.trip * (0.35 + 0.65 * this.sunk) * (0.86 + 0.14 * Math.sin(time * 0.35)) + this.surge * 0.35
+    const d = cfg.trip * (0.35 + 0.65 * this.sunk) * (0.86 + 0.14 * Math.sin((time + this.sim.phase) * 0.35)) + this.surge * 0.35
     return Math.min(1, d) * (this.calm ? 0.25 : 1)
   }
 
@@ -499,7 +539,7 @@ export class View {
     this.renderer.render(this.scene, this.camera)
     const deep = this.depth()
     if (deep > 0.01) {
-      const t = this.trip.uniforms, [now, before] = this.echo, time = this.sim.time + 40
+      const t = this.trip.uniforms, [now, before] = this.echo, time = this.sim.time + 40 + this.sim.phase
       t.map.value = this.target.texture; t.prev.value = before.texture
       t.uTime.value = time; t.uTrip.value = deep; t.uAspect.value = this.camera.aspect; t.uHue.value = this.sim.cfg.hue
       // Trails fade at the same speed whatever the frame rate.

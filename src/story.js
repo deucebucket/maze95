@@ -10,10 +10,11 @@
 // `was` is what it really meant, shown only once he has woken you.
 export const SENDER = 'ROOM15'
 export const MESSAGES = [
+  [], // level 1 is only the screen saver
   [{ at: '2:14', text: 'you there?', was: 'Ray wanted to know if you were getting coffee.' }],
   [{ at: '2:15', text: 'still there?', was: 'The coffee was getting cold.' },
-    { at: '2:16', text: 'i can see your light', was: 'He could. It was the only other one on.' }],
-  [{ at: '2:18', text: 'you stopped typing', was: 'He can hear your keyboard through the wall.' },
+    { at: '2:16', text: 'i can see your light', was: 'He could. It was the only other one on.' },
+    { at: '2:18', text: 'you stopped typing', was: 'He can hear your keyboard through the wall.' },
     { at: '2:19', text: 'i can hear you', was: 'You snore.' }],
   [{ at: '2:22', text: 'he is in the building', was: 'The boss forgot his umbrella.' },
     { at: '2:22', text: 'be quiet', was: 'You were still snoring.' },

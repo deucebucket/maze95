@@ -1,5 +1,6 @@
 import '98.css'
 import './style.css'
+import { setup } from './install.js'
 import { WebGLRenderer } from 'three'
 import { Sim, STILL } from './sim.js'
 import { Pilot } from './pilot.js'
@@ -42,6 +43,7 @@ showSettings()
 let state = 'menu' // menu | play | leave | faint | pause | error | office | wake | credits
 // ---------- Desktop ----------
 function openWindow(id) { show(id); show('startMenu', false); $('task').classList.toggle('active', !$('props').hidden) }
+setup(openWindow)
 document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => openWindow(b.dataset.open) })
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => show(b.dataset.close, false) })
 $('start').onclick = (e) => { e.stopPropagation(); show('startMenu', $('startMenu').hidden) }
@@ -120,6 +122,7 @@ const sim = new Sim((event, data) => {
   else if (event === 'sink') hitFor = 0.9
   else if (event === 'message') message(data)
   else if (event === 'woken') wake()
+  else if (event === 'drip') { if (Math.hypot(data.x - sim.player.x, data.z - sim.player.z) < 7) sound.play('drip', { at: data, gain: 1.1, muffle: sim.cfg.blood ? 1500 : 0 }); if (sim.cfg.blood) view.ripple(data.x, data.z) }
   else if (event === 'hand') sound.play('hand', { at: data, gain: 1.1 })
   else if (event === 'grab') { sound.play('grab'); flash = Math.max(flash, 0.35) }
   else if (event === 'dark') sound.play('lightsOut')
@@ -141,6 +144,7 @@ const sim = new Sim((event, data) => {
   else if (event === 'complete') { state = 'leave'; timer = 0; if (sim.loop < 9) sound.play('flip') }
 })
 
+let tearIn = 3
 let plunge = 0 // coming up from black after a fall
 function used(o) {
   sound.play({ phone: 'dial', clock: 'tick', monitor: 'keyboard', mug: 'gulp', lavalamp: 'lamp', tv: 'shade' }[o.prop] || 'click')
@@ -519,7 +523,8 @@ function frame(now) {
   sound.listen(p, sim.viewYaw)
   view.sync(['pause', 'error'].includes(state) ? 0 : dt)
   // Now and then the picture tears, for one or two frames.
-  const tear = sim.cfg.glitch && Math.sin(timer * 1.7) * Math.sin(timer * 4.3 + 1) > 0.88 ? sim.cfg.glitch * 2 : 0
+  if ((tearIn -= dt) < -0.12) tearIn = 0.4 + Math.random() ** 2 * 11
+  const tear = sim.cfg.glitch && tearIn < 0 ? sim.cfg.glitch * 2 : 0
   const close = sim.cfg.presence?.mode === 'hunt' && sim.follower.on ? Math.max(0, 1 - sim.follower.gap / 2.2) * 0.7 : 0
   view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white + (state === 'play' ? Math.max(0, sim.still / STILL - 0.2) ** 2 : 0)), crt: opts.crt ? 1 : 0, bright: opts.bright / 100, dread, pulse })
   if (sim.cfg.cursor && state === 'play' && (glass.wait -= dt) < 0) {
