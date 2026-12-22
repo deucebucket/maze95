@@ -17,10 +17,6 @@ export class Pilot {
       }
       return { cell: this.goal }
     }
-    if (!sim.node.awake) {
-      const o = sim.odd.find((x) => x.cell && !sim.noticed.has(x.id))
-      if (o) return { cell: o.cell, dir: o.dir }
-    }
     return { cell: { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) } }
   }
 

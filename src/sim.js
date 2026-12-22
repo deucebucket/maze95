@@ -24,9 +24,7 @@ export class Sim {
     this.seed = seed
     this.time = 0
     this.done = false
-    this.noticed = new Set()
-    this.gaze = {}
-    this.nagged = false
+    this.pressed = false
     this.prints = []
     this.nextShift = cfg.shift
     this.shade = { on: false, x: 0, z: 0, seen: 0, cool: 3 }
@@ -48,9 +46,9 @@ export class Sim {
     const take = (list) => { const c = any(list.filter((k) => !used.has(id(k)))); if (c) used.add(id(c)); return c }
 
     // The shape: always a long way off, never the same place twice running.
-    const exit = take(m.cells().filter((c) => dist.get(id(c)) >= far * 0.6))
+    const exit = take(m.cells().filter((c) => dist.get(id(c)) >= far * 0.7))
     if (!exit) return false
-    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: 24, awake: cfg.need === 0, wokeAt: 0 }
+    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: 24 }
 
     // Things to see go on walls that end a corridor, and not all in one corner.
     const placed = [start]
@@ -65,8 +63,7 @@ export class Sim {
     if (cfg.logo && !(this.logo = spread(m.endWalls()))) return false
     this.odd = []
     for (const o of cfg.odd) {
-      if (o.id === 'shade') { this.odd.push({ ...o }); continue }
-      const at = o.logo ? this.logo : o.sign ? { ...start, dir: (start.dir + 2) % 4 } : o.tex ? spread(m.endWalls()) : spread(m.cells())
+      const at = o.logo ? this.logo : o.tex ? spread(m.endWalls()) : spread(m.cells())
       if (!at) return false
       this.odd.push({ ...o, cell: { x: at.x, z: at.z }, dir: o.near || o.rat ? undefined : at.dir })
     }
@@ -79,13 +76,28 @@ export class Sim {
       const back = (w.dir + 2) % 4, len = Math.min(4, m.run(w.x, w.z, back))
       this.rats.push(rat(r.kind, { x: w.x, z: w.z }, { x: w.x + DIRS[back][0] * len, z: w.z + DIRS[back][1] * len }, r))
     }
+    // Shapes that look right and are not. Only the real one chimes.
+    this.fakes = []
+    for (let i = 0; i < cfg.fakes; i++) {
+      const c = take(m.cells().filter((k) => dist.get(id(k)) > 4 && Math.hypot(k.x - exit.x, k.z - exit.z) > 3))
+      if (c) this.fakes.push({ x: c.x + 0.5, z: c.z + 0.5, popped: 0 })
+    }
+    // Eyes open in plain walls.
+    this.eyes = []
+    const walls = m.cells().flatMap((c) => [0, 1, 2, 3].filter((d) => !m.open(c.x + DIRS[d][0], c.z + DIRS[d][1])).map((dir) => ({ ...c, dir })))
+    for (let i = 0; i < cfg.eyes; i++) {
+      const w = any(walls)
+      if (!used.has(id(w)) && !this.eyes.some((e) => e.x === w.x && e.z === w.z)) { used.add(id(w)); this.eyes.push({ ...w, y: 0.25 + random() * 0.5, off: random() * 0.5 - 0.25, size: 0.16 + random() * 0.4, at: random() * 9, k: random() }) }
+    }
+    // The button hangs right in front of you, as it always did.
+    this.button = { x: start.x + 0.5 + DIRS[start.dir][0] * 1.3, z: start.z + 0.5 + DIRS[start.dir][1] * 1.3 }
     return this.placeScenes(random, seen, used, dist)
   }
 
   // Scenes sit in niches cut into solid wall: you see in, but never walk in.
   placeScenes(random, seen, used, dist) {
     const m = this.maze, taken = new Set(), id = (x, z) => `${x},${z}`
-    const busy = new Set([...this.odd.filter((o) => o.dir !== undefined), this.logo, { ...this.start, dir: (this.start.dir + 2) % 4 }].filter(Boolean).map((o) => `${o.cell?.x ?? o.x},${o.cell?.z ?? o.z},${o.dir}`))
+    const busy = new Set([...this.odd.filter((o) => o.dir !== undefined), ...this.eyes, this.logo, { ...this.start, dir: (this.start.dir + 2) % 4 }].filter(Boolean).map((o) => `${o.cell?.x ?? o.x},${o.cell?.z ?? o.z},${o.dir}`))
     const ends = new Set(m.endWalls(2).map((w) => `${w.x},${w.z},${w.dir}`))
     this.scenes = []
     for (const s of deal(this.loop, random, seen)) {
@@ -108,7 +120,6 @@ export class Sim {
       site.cells.forEach((c) => taken.add(id(c.x, c.z)))
       used.add(id(site.front.x, site.front.z))
       this.scenes.push({ ...s, ...site, state: {} })
-      this.odd.push({ id: s.id, scene: true, cell: site.front, dir: site.dir })
     }
     return true
   }
@@ -119,7 +130,8 @@ export class Sim {
       x: x + 0.5, z: z + 0.5, yaw: yawOf(dir), pitch: 0, look: 0,
       cell: { x, z }, dir, move: null, turning: null, queued: 0, v: 0, moved: 0,
     }
-    this.stalker = { gap: 4, trail: [], length: 0, x: -9, z: -9, on: false, step: 0 }
+    const f = this.cfg?.presence
+    this.follower = { gap: f?.gap ?? 4, trail: [], length: 0, at: 0, x: -9, z: -9, on: false, step: 0, seen: 0, hide: 0, still: 0, bodies: [] }
     this.stepDist = 0
   }
 
@@ -131,12 +143,13 @@ export class Sim {
     const keep = new Set()
     const pin = (c, dir) => { keep.add(`${c.x},${c.z}`); if (dir !== undefined) keep.add(`${c.x + DIRS[dir][0]},${c.z + DIRS[dir][1]}`) }
     pin(this.start, (this.start.dir + 2) % 4)
-    for (const s of this.scenes) s.cells.forEach((c) => pin(c))
+    for (const s of this.scenes) [s.front, ...s.cells].forEach((c) => pin(c))
     if (this.logo) pin(this.logo, this.logo.dir)
-    this.odd.forEach((o) => o.cell && pin(o.cell, o.dir))
+    this.odd.forEach((o) => pin(o.cell, o.dir))
+    this.eyes.forEach((e) => pin(e, e.dir))
     for (const r of this.rats) for (let t = 0; t <= 4; t++) pin({ x: Math.round(r.a.x + (r.b.x - r.a.x) * t / 4), z: Math.round(r.a.z + (r.b.z - r.a.z) * t / 4) })
     const ok = (c) => {
-      if (keep.has(`${c.x},${c.z}`) || near(p, c, 3) || near(this.node, c, 1.6)) return false
+      if (keep.has(`${c.x},${c.z}`) || near(p, c, 3) || near(this.node, c, 1.6) || this.fakes.some((f) => near(f, c, 1.2))) return false
       if (this.rats.some((r) => near(r, c, 1.6)) || (this.shade.on && near(this.shade, c, 1.6))) return false
       return ![[0, 0], ...DIRS].some(([dx, dz]) => m.open(c.x + dx, c.z + dz) && m.sight(p.x, p.z, c.x + dx + 0.5, c.z + dz + 0.5))
     }
@@ -147,7 +160,6 @@ export class Sim {
 
   get free() { return this.cfg.controls === 'free' }
   get viewYaw() { return this.player.yaw + this.player.look }
-  get remaining() { return Math.max(0, this.cfg.need - this.noticed.size) }
 
   // A left (-1) or right (+1) key press. Mid-step presses wait for the next junction.
   turn(dir) { if (!this.free) this.player.queued = dir }
@@ -172,11 +184,11 @@ export class Sim {
     this.stepDist += p.moved
     if (this.stepDist > 0.55) { this.stepDist = 0; this.emit('step') }
     this.updateRats(dt)
-    this.updateNotice(dt)
+    this.updateThings()
     if (this.cfg.shade) this.updateShade(dt)
     if (this.cfg.creep) this.updateCreep()
     if (this.cfg.runner) this.updateRunner(dt)
-    if (this.cfg.stalker) this.updateStalker(dt)
+    if (this.cfg.presence) this.updatePresence(dt)
     if (this.cfg.shift) this.updateShift()
     this.updateNode()
   }
@@ -251,55 +263,14 @@ export class Sim {
     return (-Math.sin(this.viewYaw) * dx - Math.cos(this.viewYaw) * dz) / d
   }
 
-  notice(id) {
-    if (this.noticed.has(id)) return
-    this.noticed.add(id)
-    this.emit('notice', { id, count: this.noticed.size, need: this.cfg.need })
-    if (!this.node.awake && this.noticed.size >= this.cfg.need) {
-      this.node.awake = true
-      this.node.wokeAt = this.time
-      this.emit('wake')
-    }
-  }
-
-  updateNotice(dt) {
+  // The button is pressed by walking through it. Fakes burst when touched.
+  updateThings() {
     const p = this.player
-    for (const o of this.odd) {
-      if (!o.cell || this.noticed.has(o.id)) continue
-      const cx = o.cell.x + 0.5, cz = o.cell.z + 0.5
-      const [ox, oz] = o.dir === undefined ? [0, 0] : DIRS[o.dir]
-      const tx = cx + ox * 0.45, tz = cz + oz * 0.45
-      const dist = Math.hypot(tx - p.x, tz - p.z)
-      let seen
-      if (o.near) seen = dist < o.near && this.maze.sight(p.x, p.z, cx, cz)
-      else {
-        const square = o.dir === undefined || (-Math.sin(this.viewYaw) * ox - Math.cos(this.viewYaw) * oz) > 0.6
-        seen = dist < 2.6 && square && this.facing(tx, tz) > 0.86
-      }
-      this.gaze[o.id] = seen ? (this.gaze[o.id] || 0) + dt : 0
-      if (this.gaze[o.id] > 0.5) this.notice(o.id)
-    }
+    if (!this.pressed && Math.hypot(this.button.x - p.x, this.button.z - p.z) < 0.5) { this.pressed = true; this.emit('press') }
+    for (const f of this.fakes) if (!f.popped && Math.hypot(f.x - p.x, f.z - p.z) < 0.45) { f.popped = this.time; this.emit('fake', { x: f.x, z: f.z }) }
   }
 
-  // What the hanging sign says. It loses its GL once the way out is open.
-  get sign() {
-    if (!this.cfg.need) return 'OpenGL'
-    if (this.node.awake) return 'Open'
-    const at = this.logo
-    if (!at) return 'OpenGL'
-    return Math.hypot(at.x + 0.5 - this.player.x, at.z + 0.5 - this.player.z) < 1.7 ? `${this.remaining} left` : 'OpenGL'
-  }
-
-  // Where a rat wants to take you: the nearest thing you missed, or the way out.
-  ratTarget(cell) {
-    const exit = { x: Math.floor(this.node.x), z: Math.floor(this.node.z) }
-    if (this.node.awake) return exit
-    const dist = this.maze.distances(cell), d = (o) => dist.get(`${o.cell.x},${o.cell.z}`)
-    const left = this.odd.filter((o) => o.cell && !this.noticed.has(o.id)).sort((a, b) => d(a) - d(b))
-    return left[0]?.cell || exit
-  }
-
-  // Get near a loose rat and it stops patrolling and guides you, waiting if you fall behind.
+  // Get near a loose rat and it stops patrolling and leads you to the shape, waiting if you fall behind.
   leadRat(r, near) {
     if (!r.leading) {
       if (near > 2.2 || !this.maze.sight(this.player.x, this.player.z, r.x, r.z)) return false
@@ -310,7 +281,7 @@ export class Sim {
     }
     const at = Math.hypot(r.goal.x + 0.5 - r.x, r.goal.z + 0.5 - r.z) < 0.05
     if (at) {
-      const step = near > 2.6 ? -1 : this.maze.stepToward(r.goal, this.ratTarget(r.goal))
+      const step = near > 2.6 ? -1 : this.maze.stepToward(r.goal, { x: Math.floor(this.node.x), z: Math.floor(this.node.z) })
       if (step < 0) { r.wait = 0.25; return true }
       r.goal = { x: r.goal.x + DIRS[step][0], z: r.goal.z + DIRS[step][1] }
     }
@@ -349,7 +320,6 @@ export class Sim {
       if ((f > 0.975 && s.seen > 0.3) || d < 1.6) {
         s.on = false; s.cool = 7
         this.emit('shade')
-        this.notice('shade')
       } else if (f < 0 && d > 6) { s.on = false; s.cool = 1 }
       return
     }
@@ -405,41 +375,71 @@ export class Sim {
     if (d <= k) { n.x = n.to.x + 0.5; n.z = n.to.z + 0.5; n.to = null } else { n.x += gx / d * k; n.z += gz / d * k }
   }
 
-  // Walks your own trail behind you at your pace. Standing still lets it gain.
-  updateStalker(dt) {
-    const s = this.stalker, p = this.player
+  // A point on the path you walked, so whatever follows you never cuts a corner.
+  trailAt(d) {
+    const t = this.follower.trail
+    let i = t.length - 1
+    while (i > 0 && t[i - 1].at > d) i--
+    return t[Math.max(0, i - 1)]
+  }
+
+  updatePresence(dt) {
+    const s = this.follower, p = this.player, { mode, min = 0, count = 1 } = this.cfg.presence
     if (!s.trail.length || p.moved > 0) {
       s.length += p.moved
       s.trail.push({ x: p.x, z: p.z, at: s.length })
+      while (s.trail.length > 2 && s.trail[1].at < s.length - 16) s.trail.shift()
     }
     if (!s.on) {
       if (s.length < s.gap) return
       s.on = true
-      s.at = 0
+      s.at = s.length - s.gap
     }
-    const speed = p.moved > 0.2 * dt ? this.cfg.speed * 0.93 : 0.5
-    s.at = Math.min(s.length, s.at + speed * dt)
-    while (s.trail.length > 1 && s.trail[1].at <= s.at) s.trail.shift()
-    s.x = s.trail[0].x; s.z = s.trail[0].z
-    s.gap = s.length - s.at
-    s.step += speed * dt
-    if (s.step > 0.42) { s.step = 0; this.emit('stalk', { x: s.x, z: s.z, gap: s.gap }) }
-    if (s.gap < 0.45 || Math.hypot(s.x - p.x, s.z - p.z) < 0.4) {
+    const was = s.at, moving = p.moved > 0.2 * dt
+    const dist = Math.hypot(s.x - p.x, s.z - p.z), seen = s.hide <= 0 && s.bodies.length > 0 && dist < 8 && this.facing(s.x, s.z) > 0.72
+    s.hide -= dt
+    if (mode === 'hunt') {
+      s.at = Math.min(s.length, s.at + (moving ? this.cfg.speed * 0.93 : 0.5) * dt)
+      s.gap = s.length - s.at
+    } else if (mode === 'stand') {
+      if (!seen) { s.gap = Math.max(min, s.gap - dt * 0.3); s.at = Math.max(s.at, s.length - s.gap) }
+      if (s.hide <= 0 && s.bodies.length && dist < 0.5) this.vanish(3.5)
+    } else {
+      if (moving) s.gap = Math.max(min, s.gap - dt * 0.03)
+      s.at = Math.max(s.at, s.length - s.gap)
+    }
+    if (mode === 'watch') {
+      s.seen = seen ? s.seen + dt : 0
+      if (s.seen > 0.35 || (s.hide <= 0 && s.bodies.length && dist < 0.6)) this.vanish(Math.max(min, s.gap - 0.6))
+    }
+    const at = this.trailAt(s.at)
+    s.x = at.x; s.z = at.z
+    s.bodies = mode === 'echo' || s.hide > 0 ? [] : Array.from({ length: count }, (_, i) => this.trailAt(s.at - i * 0.75)).filter((b, i) => i === 0 || Math.hypot(b.x - p.x, b.z - p.z) > 0.6)
+    if (mode === 'crowd' && dist < 0.6) s.bodies = s.bodies.slice(1)
+
+    // You hear it walk, and always one step too many after you stop.
+    s.step += s.at - was
+    s.still = moving ? 0 : s.still + dt
+    const extra = s.still > 0.4 && s.still - dt <= 0.4 && s.length > s.gap
+    if (s.hide <= 0 && (s.step > 0.5 || extra)) { s.step = 0; this.emit('stalk', { x: s.x, z: s.z, gap: s.gap }) }
+
+    if (mode === 'hunt' && (s.gap < 0.45 || Math.hypot(s.x - p.x, s.z - p.z) < 0.4)) {
       this.emit('caught')
       this.spawn()
-      this.node.stamina = Math.max(0, this.node.stamina - 8) // mercy: it tires sooner each time
+      this.node.stamina = Math.max(0, this.node.stamina - 8) // mercy: the shape tires sooner each time
     }
+  }
+
+  vanish(gap) {
+    Object.assign(this.follower, { hide: 5, seen: 0, gap })
+    this.emit('shade')
   }
 
   updateNode() {
     const n = this.node, p = this.player
-    const d = Math.hypot(n.x - p.x, n.z - p.z)
-    if (n.awake && d < 0.42) {
+    if (Math.hypot(n.x - p.x, n.z - p.z) < 0.42) {
       this.done = true
       this.emit('complete', { loop: this.loop })
-    } else if (!n.awake && d < 0.9 && !this.nagged) {
-      this.nagged = true
-      this.emit('asleep', { left: this.remaining })
-    } else if (d > 2.5) this.nagged = false
+    }
   }
 }

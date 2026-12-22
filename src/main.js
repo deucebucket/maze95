@@ -87,7 +87,7 @@ addEventListener('pointerdown', (e) => {
 }, true)
 const keys = new Set(), held = new Set()
 
-const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', fake: '[a falling chime]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
 sound.play = (name, o) => {
   play(name, o)
@@ -104,12 +104,11 @@ function text(id, str, secs = 3.2) {
 const sim = new Sim((event, data) => {
   if (state !== 'play') return
   if (event === 'step') { if (sim.loop >= 5) sound.play('step', { gain: 0.35 }) }
-  else if (event === 'notice') { sound.play('notice'); if (sim.cfg.need) text('message', `${Math.min(data.count, data.need)} of ${data.need}`, 1.8) }
-  else if (event === 'wake') setTimeout(() => sound.play('wake', { at: sim.node, gain: 1.4 }), 500)
-  else if (event === 'asleep') text('message', `Something is different here. ${data.left === 1 ? 'Find 1 more change.' : `Find ${data.left} changes.`}`, 4.5)
+  else if (event === 'press') sound.play('click', { gain: 1.4 })
+  else if (event === 'fake') { sound.play('fake'); view.surge = Math.min(1, view.surge + 0.8) } // wrong one: it hits you
   else if (event === 'stalk') sound.play('stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
   else if (event === 'creep') { thud(0.35 + 0.35 * data.near); flash = Math.max(flash, 0.2) }
-  else if (event === 'shade') { sound.play('shade'); flash = 0.7 }
+  else if (event === 'shade') { sound.play('shade'); flash = 0.35; view.surge = Math.min(1, view.surge + sim.loop * 0.04) }
   else if (event === 'shift') { view.build(sim, true); thud(0.3); flash = Math.max(flash, 0.12 + sim.loop * 0.04) }
   else if (event === 'squeak') sound.play('squeak', { at: data })
   else if (event === 'flee') sound.play('flee', { at: sim.node })
@@ -146,7 +145,7 @@ function enter(loop) {
 const lock = () => { if (!touch) { try { $('view').requestPointerLock?.()?.catch?.(() => {}) } catch { /* optional */ } } }
 function begin(loop) {
   sound.unlock()
-  show('desktop', false); show('game'); show('credits', false); show('lids', false)
+  show('desktop', false); show('game'); show('credits', false); show('lids', false); show('pad')
   $('game').classList.toggle('touch', touch)
   if (touch) document.documentElement.requestFullscreen?.()?.catch?.(() => {})
   resize()
@@ -197,7 +196,7 @@ function snap() { // the ending: cut everything
   office = new Office(renderer, view)
   state = 'office'
   $('message').classList.remove('on')
-  show('hourglass', false); show('lids')
+  show('hourglass', false); show('lids'); show('pad', false)
   save('maze95.loop', 0)
 }
 const CREDITS = `2:14 AM
@@ -357,7 +356,7 @@ function frame(now) {
   view.sync(state === 'pause' || state === 'error' ? 0 : dt)
   // Now and then the picture tears, for one or two frames.
   const tear = sim.cfg.glitch && Math.sin(timer * 1.7) * Math.sin(timer * 4.3 + 1) > 0.88 ? sim.cfg.glitch * 2 : 0
-  const close = sim.stalker.on ? Math.max(0, 1 - sim.stalker.gap / 2.2) * 0.7 : 0
+  const close = sim.cfg.presence?.mode === 'hunt' && sim.follower.on ? Math.max(0, 1 - sim.follower.gap / 2.2) * 0.7 : 0
   view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white), crt: opts.crt ? 1 : 0, bright: opts.bright / 100 })
   if (sim.cfg.cursor && state === 'play' && (glass.wait -= dt) < 0) {
     glass.wait = 0.05 + Math.random() * 0.22
