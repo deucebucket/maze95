@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #008080; }
 button, label, .icon { touch-action: manipulation; }
-#desktop { position: fixed; inset: 0; font-family: 'Pixelated MS Sans Serif', Arial, sans-serif; font-size: 11px; overflow: auto; }
+#desktop { position: fixed; inset: 0 0 30px; font-family: 'Pixelated MS Sans Serif', Arial, sans-serif; font-size: 11px; overflow: auto; }
 #icons { position: absolute; top: 14px; left: 10px; display: grid; gap: 14px; }
 .icon { all: unset; width: 72px; text-align: center; color: #fff; cursor: default; display: grid; justify-items: center; gap: 4px; }
 .icon:focus-visible span { outline: 1px dotted #fff; }
@@ -71,4 +71,5 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
   #game.touch #pad [data-pad='down'] { right: max(20px, env(safe-area-inset-right)); bottom: 22px; }
   #game.touch #pad [data-pad='pause'] { left: max(6px, env(safe-area-inset-left)); top: 8px; height: 38px; }
 }
-@media (max-height: 520px) { #props { top: 0; transform: translateX(-50%); margin: 8px 0 40px; } }
+/* Short screens: the window scrolls, and its buttons stay clear of the taskbar. */
+@media (max-height: 520px) { #props { position: relative; top: 0; margin: 8px 0; transform: translateX(-50%); } }

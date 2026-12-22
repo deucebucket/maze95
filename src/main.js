@@ -78,7 +78,7 @@ addEventListener('pointerdown', (e) => {
 }, true)
 const keys = new Set(), held = new Set()
 
-const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
 sound.play = (name, o) => {
   play(name, o)
@@ -101,6 +101,7 @@ const sim = new Sim((event, data) => {
   else if (event === 'stalk') sound.play('stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
   else if (event === 'creep') { sound.play('creep', { gain: 0.35 + 0.5 * data.near }); flash = Math.max(flash, 0.2) }
   else if (event === 'shade') { sound.play('shade'); flash = 0.7 }
+  else if (event === 'shift') { view.build(sim, true); sound.play('creep', { gain: 0.3, muffle: 700 }); flash = Math.max(flash, 0.12 + sim.loop * 0.04) }
   else if (event === 'squeak') sound.play('squeak', { at: data })
   else if (event === 'flee') sound.play('flee', { at: sim.node })
   else if (event === 'caught') { sound.play('caught'); flash = 1.6; text('message', "DON'T STOP.", 2) }
@@ -190,8 +191,7 @@ Built with         three.js, 98.css
 Every wall, rat and sound was drawn
 or synthesised in code.
 
-It was the same maze every time.
-Mostly.
+The maze was never the same twice.
 
 
 

@@ -1,6 +1,6 @@
 // The game itself, with no rendering or audio. The view reads this state;
 // emit() reports the moments that need a sound or a message.
-import { Maze, DIRS, START, yawOf, dirOfYaw, wrap } from './maze.js'
+import { Maze, DIRS, yawOf, dirOfYaw, wrap, rng } from './maze.js'
 import { LOOPS } from './loops.js'
 
 const TURN_TIME = 0.42
@@ -13,39 +13,101 @@ export class Sim {
     this.load(0)
   }
 
-  load(loop) {
+  // seed fixes the layout, for tests; otherwise every play is new.
+  load(loop, seed = Math.floor(Math.random() * 2 ** 31)) {
     const cfg = LOOPS[loop]
     this.loop = loop
     this.cfg = cfg
-    this.maze = new Maze(cfg.stretch)
+    while (!this.arrange(cfg, rng(seed))) seed++
     this.time = 0
     this.done = false
     this.noticed = new Set()
     this.gaze = {}
-    this.odd = cfg.odd.map((o) => {
-      if (!o.at) return { ...o }
-      return { ...o, cell: this.maze.place(o.at[0], o.at[1], o.dir) }
-    })
-    const exit = this.maze.place(...cfg.exit, 2)
-    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: 24, awake: cfg.need === 0, wokeAt: 0 }
     this.nagged = false
-    this.rats = cfg.rats.map((r) => {
-      const a = this.maze.place(...r.from, 2), b = r.to ? this.maze.place(...r.to, 2) : a
-      return { ...r, x: a.x + 0.5, z: a.z + 0.5, a, b, goal: b, wait: 0, heading: 0 }
-    })
     this.prints = []
+    this.nextShift = cfg.shift
     this.shade = { on: false, x: 0, z: 0, seen: 0, cool: 3 }
-    this.creep = { on: false, x: 0, z: 0, dir: 0, count: 0, yaw: yawOf(START.dir) }
+    this.creep = { on: false, x: 0, z: 0, dir: 0, count: 0, yaw: yawOf(this.start.dir) }
     this.spawn()
   }
 
+  // Build a maze and find somewhere for everything. False if this one has no room.
+  arrange(cfg, random) {
+    const m = this.maze = new Maze(cfg.maze, random)
+    const any = (list) => list[Math.floor(random() * list.length)]
+    const id = (c) => `${c.x},${c.z}`
+    // You start in a dead end (or against a wall) with a corridor ahead.
+    const starts = m.endWalls(3).map((w) => ({ x: w.x, z: w.z, dir: (w.dir + 2) % 4 }))
+    const start = this.start = any(starts.filter((s) => m.exits(s.x, s.z).length === 1)) || any(starts)
+    if (!start) return false
+    const dist = m.distances(start), far = Math.max(...dist.values())
+    const used = new Set([id(start)])
+    const take = (list) => { const c = any(list.filter((k) => !used.has(id(k)))); if (c) used.add(id(c)); return c }
+
+    // The shape: always a long way off, never the same place twice running.
+    const exit = take(m.cells().filter((c) => dist.get(id(c)) >= far * 0.6))
+    if (!exit) return false
+    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: 24, awake: cfg.need === 0, wokeAt: 0 }
+
+    // Things to see go on walls that end a corridor, and not all in one corner.
+    const placed = [start]
+    const spread = (list) => {
+      const free = list.filter((c) => !used.has(id(c)) && dist.get(id(c)) > 2)
+      const gap = (c) => Math.min(...placed.map((p) => Math.abs(p.x - c.x) + Math.abs(p.z - c.z)))
+      const c = take(free.filter((k) => gap(k) >= 4)) || take(free)
+      if (c) placed.push(c)
+      return c
+    }
+    this.logo = null
+    if (cfg.logo && !(this.logo = spread(m.endWalls()))) return false
+    this.odd = []
+    for (const o of cfg.odd) {
+      if (o.id === 'shade') { this.odd.push({ ...o }); continue }
+      const at = o.logo ? this.logo : o.sign ? { ...start, dir: (start.dir + 2) % 4 } : o.tex ? spread(m.endWalls()) : spread(m.cells())
+      if (!at) return false
+      this.odd.push({ ...o, cell: { x: at.x, z: at.z }, dir: o.near || o.rat ? undefined : at.dir })
+    }
+    const rat = (kind, a, b = a, extra = {}) => ({ kind, ...extra, x: a.x + 0.5, z: a.z + 0.5, a, b, goal: b, wait: 0, heading: 0, roams: a !== b })
+    this.rats = this.odd.filter((o) => o.rat).map((o) => rat(o.rat, o.cell))
+    for (const r of cfg.rats) {
+      // Loose rats run a straight stretch you will come across early on.
+      const w = any(m.endWalls(2).filter((c) => dist.get(id(c)) > 2 && dist.get(id(c)) < Math.max(8, far * 0.5)))
+      if (!w) return false
+      const back = (w.dir + 2) % 4, len = Math.min(4, m.run(w.x, w.z, back))
+      this.rats.push(rat(r.kind, { x: w.x, z: w.z }, { x: w.x + DIRS[back][0] * len, z: w.z + DIRS[back][1] * len }, r))
+    }
+    return true
+  }
+
   spawn() {
+    const { x, z, dir } = this.start
     this.player = {
-      x: START.x + 0.5, z: START.z + 0.5, yaw: yawOf(START.dir), pitch: 0, look: 0,
-      cell: { x: START.x, z: START.z }, dir: START.dir, move: null, turning: null, queued: 0, v: 0, moved: 0,
+      x: x + 0.5, z: z + 0.5, yaw: yawOf(dir), pitch: 0, look: 0,
+      cell: { x, z }, dir, move: null, turning: null, queued: 0, v: 0, moved: 0,
     }
     this.stalker = { gap: 4, trail: [], length: 0, x: -9, z: -9, on: false, step: 0 }
     this.stepDist = 0
+  }
+
+  // Rearrange a few walls, only where you cannot see and nothing important stands.
+  updateShift() {
+    if (this.time < this.nextShift) return
+    this.nextShift = this.time + this.cfg.shift
+    const p = this.player, m = this.maze, near = (a, c, r) => Math.hypot(a.x - c.x - 0.5, a.z - c.z - 0.5) < r
+    const keep = new Set()
+    const pin = (c, dir) => { keep.add(`${c.x},${c.z}`); if (dir !== undefined) keep.add(`${c.x + DIRS[dir][0]},${c.z + DIRS[dir][1]}`) }
+    pin(this.start, (this.start.dir + 2) % 4)
+    if (this.logo) pin(this.logo, this.logo.dir)
+    this.odd.forEach((o) => o.cell && pin(o.cell, o.dir))
+    for (const r of this.rats) for (let t = 0; t <= 4; t++) pin({ x: Math.round(r.a.x + (r.b.x - r.a.x) * t / 4), z: Math.round(r.a.z + (r.b.z - r.a.z) * t / 4) })
+    const ok = (c) => {
+      if (keep.has(`${c.x},${c.z}`) || near(p, c, 3) || near(this.node, c, 1.6)) return false
+      if (this.rats.some((r) => near(r, c, 1.6)) || (this.shade.on && near(this.shade, c, 1.6))) return false
+      return ![[0, 0], ...DIRS].some(([dx, dz]) => m.open(c.x + dx, c.z + dz) && m.sight(p.x, p.z, c.x + dx + 0.5, c.z + dz + 0.5))
+    }
+    let changed = false
+    for (let i = 0; i < 1 + Math.floor(this.loop / 3); i++) changed = m.shift(ok) || changed
+    if (changed) this.emit('shift')
   }
 
   get free() { return this.cfg.controls === 'free' }
@@ -80,6 +142,7 @@ export class Sim {
     if (this.cfg.creep) this.updateCreep()
     if (this.cfg.runner) this.updateRunner(dt)
     if (this.cfg.stalker) this.updateStalker(dt)
+    if (this.cfg.shift) this.updateShift()
     this.updateNode()
   }
 
@@ -187,7 +250,8 @@ export class Sim {
   get sign() {
     if (!this.cfg.need) return 'OpenGL'
     if (this.node.awake) return 'Open'
-    const at = this.maze.place(4, 8, 2)
+    const at = this.logo
+    if (!at) return 'OpenGL'
     return Math.hypot(at.x + 0.5 - this.player.x, at.z + 0.5 - this.player.z) < 1.7 ? `${this.remaining} left` : 'OpenGL'
   }
 
@@ -221,7 +285,7 @@ export class Sim {
   updateRats(dt) {
     const p = this.player
     for (const r of this.rats) {
-      if (!r.to) continue
+      if (!r.roams) continue
       if (r.wait > 0) { r.wait -= dt; continue }
       const near = Math.hypot(r.x - p.x, r.z - p.z)
       this.leadRat(r, near)

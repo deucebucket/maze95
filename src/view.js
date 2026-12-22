@@ -1,6 +1,6 @@
 // Turns Sim state into pictures. Unlit, point-sampled, brightness baked per face.
 import * as THREE from 'three'
-import { DIRS, START, W, yawOf } from './maze.js'
+import { DIRS, yawOf } from './maze.js'
 import { wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
@@ -92,7 +92,8 @@ export class View {
     this.target.setSize(Math.floor(w * dpr), Math.floor(h * dpr))
     this.post.uniforms.uRes.value.set(w * dpr, h * dpr)
     this.camera.aspect = w / h
-    this.camera.fov = w / h > 1.5 ? 56 : w / h < 1 ? 74 : 62
+    this.fov = w / h > 1.5 ? 56 : w / h < 1 ? 74 : 62
+    this.camera.fov = this.fov
     this.camera.updateProjectionMatrix()
   }
 
@@ -100,7 +101,10 @@ export class View {
     this.scene?.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose()) })
   }
 
-  build(sim) {
+  // again: same level, rearranged. The pipes carry on where they were.
+  build(sim, again = false) {
+    const pipes = again ? this.pipes : null
+    pipes?.group.removeFromParent()
     this.dispose()
     const { cfg, maze } = sim
     this.sim = sim
@@ -150,7 +154,7 @@ export class View {
     for (const [name, quads] of Object.entries(this.groups)) {
       const map = name === 'floor' ? floorTexture() : name === 'ceiling' || name === 'stained' ? ceilingTexture(name === 'stained') : wallTexture(name)
       const mat = breathing(new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide }))
-      mat.color.setScalar(cfg.light)
+      mat.color.set(cfg.tint).multiplyScalar(cfg.light)
       const geo = quads.geometry()
       const mesh = new THREE.Mesh(geo, mat)
       mesh.name = name
@@ -159,14 +163,14 @@ export class View {
       if (cfg.wire) {
         const plain = name === 'brick' || name === 'floor' || name === 'ceiling'
         if (plain) {
-          mesh.material = new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide })
-          const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: name === 'brick' ? 0x33ff66 : 0x0c6b2a, wireframe: true }))
+          mesh.material = breathing(new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide }))
+          const wire = new THREE.Mesh(geo, breathing(new THREE.MeshBasicMaterial({ color: name === 'brick' ? 0x33ff66 : 0x0c6b2a, wireframe: true })))
           this.wires.push(wire)
           this.scene.add(wire)
         }
       }
     }
-    this.addProps(sim)
+    this.addProps(sim, pipes)
     shared.uBreathe.value = cfg.breathe
   }
 
@@ -185,20 +189,20 @@ export class View {
     mesh.rotation.y = yawOf(dir)
   }
 
-  addProps(sim) {
+  addProps(sim, pipes) {
     const { cfg, maze } = sim
     this.logo = null
     if (cfg.logo) {
-      const at = maze.place(4, 8, 2)
+      const at = sim.logo
       this.logo = this.board(logoTexture('OpenGL'), 0.74, 0.37)
       if (cfg.logo === 'logoWide') this.logo.scale.set(1.28, 0.62, 1)
       if (cfg.flip) this.logo.rotation.z = Math.PI
-      this.onWall(this.logo, at.x, at.z, 2, 0.52, 0.12)
+      this.onWall(this.logo, at.x, at.z, at.dir, 0.52, 0.12)
     }
     if (!cfg.wire) {
       const text = cfg.odd.find((o) => o.sign)?.sign || (sim.loop >= 7 ? 'Stay' : 'Start')
       this.sign = this.board(signTexture(text), 0.52, 0.2)
-      this.onWall(this.sign, START.x, START.z, W, 0.5, 0.04)
+      this.onWall(this.sign, sim.start.x, sim.start.z, (sim.start.dir + 2) % 4, 0.5, 0.04)
       if (cfg.flip) this.sign.rotation.z = Math.PI
     }
     if (cfg.node === 'eye') this.nodeMesh = this.board(eyeTextures()[0], 0.62, 0.62)
@@ -222,16 +226,20 @@ export class View {
     this.shadeMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
     this.stalkMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
     this.creepMesh = this.board(wallTexture('rust'), 1, 1)
-    this.pipes = cfg.pipes ? new Pipes(this.scene, maze) : null
+    this.pipes = cfg.pipes ? pipes || new Pipes(maze) : null
+    if (this.pipes) this.scene.add(this.pipes.group)
   }
 
   sync(dt) {
     const { sim, camera } = this, { cfg, player: p, node } = sim, time = sim.time
     shared.uTime.value = time
     this.walk += p.moved * 5.2
+    const mild = this.calm ? 0.2 : 1
     const sway = this.calm ? cfg.sway * 0.25 : cfg.sway
     camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(time * 0.9) * 0.006 * sway, p.z)
-    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway)
+    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway + Math.sin(time * 0.37) * cfg.tilt * mild)
+    camera.fov = this.fov + Math.sin(time * 0.53) * cfg.zoom * mild
+    camera.updateProjectionMatrix()
 
     const n = this.nodeMesh
     n.position.set(node.x, 0.5 + Math.sin(time * 1.7) * 0.04, node.z)
@@ -259,7 +267,7 @@ export class View {
       }
       if (r.kind === 'giant') { mesh.position.y = 0.66 + Math.sin(time * 0.8) * 0.02 }
       face(mesh)
-      if (r.to) {
+      if (r.roams) {
         mesh.visible = true
         // Mirror the sprite so it always runs nose first.
         const side = Math.sin(r.heading - mesh.rotation.y)
@@ -275,6 +283,10 @@ export class View {
     }
     const s = sim.shade, k = sim.stalker, c = sim.creep
     this.shadeMesh.visible = s.on
+    if (cfg.stalker) { // the walls throb with your pulse
+      const beat = cfg.light * (1 - 0.25 * mild * Math.max(0, Math.sin(time * 5.2)) ** 6)
+      for (const mat of Object.values(this.materials)) mat.color.set(cfg.tint).multiplyScalar(beat)
+    }
     this.shadeMesh.position.set(s.x, 0.47, s.z); face(this.shadeMesh)
     this.stalkMesh.visible = !!cfg.stalker && k.on
     this.stalkMesh.position.set(k.x + (Math.random() - 0.5) * 0.02, 0.47, k.z); face(this.stalkMesh)
@@ -308,8 +320,8 @@ export class View {
 
 // The other famous screensaver, leaking in through the walls.
 class Pipes {
-  constructor(scene, maze) {
-    this.scene = scene; this.maze = maze; this.heads = []; this.clock = 0; this.count = 0
+  constructor(maze) {
+    this.group = new THREE.Group(); this.maze = maze; this.heads = []; this.clock = 0; this.count = 0
     this.tube = new THREE.CylinderGeometry(0.045, 0.045, 0.5, 10)
     this.ball = new THREE.SphereGeometry(0.07, 10, 8)
     this.colors = [0xd03030, 0x30b050, 0x3060d8, 0xd8c030, 0xb0b0b8].map((color) => new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0xffffff }))
@@ -328,14 +340,14 @@ class Pipes {
       const old = h.d
       if (!h.d || Math.random() < 0.35) h.d = new THREE.Vector3(...axes[Math.floor(Math.random() * 6)])
       const to = h.p.clone().addScaledVector(h.d, 0.5)
-      if (to.y < 0 || to.y > 1.1 || to.x < 0 || to.x > 10 || to.z < 0 || to.z > 10) { h.d = null; continue }
+      if (to.y < 0 || to.y > 1.1 || to.x < 0 || to.x > this.maze.w || to.z < 0 || to.z > this.maze.h) { h.d = null; continue }
       const tube = new THREE.Mesh(this.tube, h.mat)
       tube.position.copy(h.p).lerp(to, 0.5)
       tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), h.d)
-      this.scene.add(tube); this.count++
-      if (!old || !old.equals(h.d)) { const b = new THREE.Mesh(this.ball, h.mat); b.position.copy(h.p); this.scene.add(b); this.count++ }
+      this.group.add(tube); this.count++
+      if (!old || !old.equals(h.d)) { const b = new THREE.Mesh(this.ball, h.mat); b.position.copy(h.p); this.group.add(b); this.count++ }
       h.p = to
-      if (++h.n > 60) { h.n = 0; h.d = null; const c = this.maze.cells()[Math.floor(Math.random() * 40)]; h.p = new THREE.Vector3(c.x + 0.75, 0.4, c.z + 0.75) }
+      if (++h.n > 60) { h.n = 0; h.d = null; const cells = this.maze.cells(), c = cells[Math.floor(Math.random() * cells.length)]; h.p = new THREE.Vector3(c.x + 0.75, 0.4, c.z + 0.75) }
     }
   }
 }
