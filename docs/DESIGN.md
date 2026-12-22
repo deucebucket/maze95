@@ -7,7 +7,7 @@
 | [P.T.](https://killscreen.com/pt-turns-corner-horror) | You learn a dull hallway by heart, so any change is frightening. It never explains itself. | Levels 1 to 3 are nearly the real screen saver |
 | [Amnesia, SOMA](https://www.gamesradar.com/creators-amnesia-want-fix-what-resident-evil-and-silent-hill-broke) | Reliving the same scene kills tension, and [predictable danger turns to frustration](https://dreadcentral.com/editorials/486106/dont-fear-the-reaper-how-horror-games-can-get-smarter-about-player-death) | Blacking out costs one level, never the same maze twice, and each one tells you more |
 | [The Exit 8](https://automaton-media.com/en/news/20231201-23610/) | One idea anyone can explain, in a short game | Find the shape |
-| [Anatomy](https://bloody-disgusting.com/video-games/3936847/anatomy-game-still-has-teeth/) | Find a tape, play it, dread what comes next. The place itself is the monster. | One page per level |
+| [Anatomy](https://bloody-disgusting.com/video-games/3936847/anatomy-game-still-has-teeth/) | Plain words that turn frightening. The place itself is the monster. | Messages that arrive by themselves |
 | [POOLS](https://www.techradar.com/gaming/pools-is-a-backrooms-style-walking-simulator-with-no-jump-scares-and-no-threats-but-i-was-still-terrified-playing-it) | Your imagination does the work | Look-alikes, footsteps, failing lights |
 
 ## The curve
@@ -28,11 +28,11 @@
 - The closer you are to blacking out, the louder the real shape calls.
 - Each blackout puts the next exit nearer and gives you longer.
 - Everything that hurts can be seen first and avoided. Hands only grab someone hugging the wall. Holes are never on the shortest route.
-- Reading stops the clock, and steadies you.
+- Messages never stop you or ask for a key press.
 
 ## The mystery
 
-You fell asleep at work. A co-worker is trying to wake you, and you keep running from him, deeper into sleep. The shape you are told to find takes you further down; the thing you are taught to fear is the way out. Nothing here is needed to finish. See the top of `src/story.js`.
+You fell asleep at work. A co-worker is trying to wake you, and you keep running from him, deeper into sleep. The shape you are told to find takes you further down; the thing you are taught to fear is the way out. He messages you as you go. Every line has to frighten in the moment and be harmless in context ("he is coming": the boss). To end it properly, do what he asks on the last level: stop, and hold still. Nothing here is needed to finish. See the top of `src/story.js`.
 
 ## Rules for objects
 

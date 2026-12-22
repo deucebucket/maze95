@@ -11,7 +11,7 @@ button, label, .icon { touch-action: manipulation; }
 .ico.maze { background: linear-gradient(#a0402c, #a0402c) 4px 5px / 24px 16px no-repeat, linear-gradient(#c0c0c0, #c0c0c0) 0 1px / 32px 24px no-repeat, linear-gradient(#808080, #808080) 8px 27px / 16px 4px no-repeat; box-shadow: inset 0 -5px #0000; }
 .ico.note { background: repeating-linear-gradient(#0000 0 3px, #668 3px 4px) 8px 8px / 16px 19px no-repeat, linear-gradient(#fff, #fff) 4px 2px / 24px 28px no-repeat; border-top: 3px solid #48a; }
 #props { position: absolute; width: min(400px, calc(100vw - 16px)); left: 50%; top: calc(50% - 18px); transform: translate(-50%, -50%); }
-@media (min-width: 900px) and (min-height: 700px) { #props, #about, #room, #page, .dialog { zoom: 1.35; } }
+@media (min-width: 900px) and (min-height: 700px) { #props, #about, #log, #im, .dialog { zoom: 1.35; } }
 #props > .window-body > [role='tabpanel'] { min-height: 318px; }
 h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 .title-bar { background: linear-gradient(90deg, #000080, #1084d0); }
@@ -60,15 +60,16 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 /* Phone: the picture fills the screen. The stick jumps to wherever the left thumb lands. */
 #use { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); z-index: 3; min-height: 34px; padding: 6px 18px; font-size: 14px; }
 #game.touch #use { min-height: 54px; font-size: 16px; left: auto; right: max(20px, env(safe-area-inset-right)); bottom: 20%; transform: none; }
-#page { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); width: min(400px, calc(100% - 20px)); height: max-content; z-index: 4; }
-#page .notepad { min-height: 0; max-height: 62vh; overflow: auto; }
-#page button { min-height: 28px; }
-#room { position: absolute; width: min(300px, calc(100vw - 24px)); left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 3; }
-#roomList { list-style: none; margin: 0; padding: 4px; background: #fff; box-shadow: inset 1px 1px grey, inset -1px -1px #fff; }
-#roomList button { all: unset; box-sizing: border-box; width: 100%; padding: 6px; }
-#roomList button:disabled { color: #999; }
-#roomList button:not(:disabled):hover, #roomList button:focus-visible { background: #000080; color: #fff; }
-.ico.dir { background: linear-gradient(#e0b030, #e0b030) 2px 5px / 12px 5px no-repeat, linear-gradient(#f8d860, #f8d860) 2px 9px / 28px 18px no-repeat; }
+#im { position: absolute; right: 16px; top: 16px; width: 270px; z-index: 3; }
+#im .window-body { margin: 8px 10px 10px; }
+#im small { font-size: 11px; color: #555; }
+#im p { margin: 5px 0 0; font: bold 16px/1.3 'Courier New', monospace; }
+#game.touch #im { position: fixed; right: auto; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); width: min(270px, calc(100vw - 96px)); }
+#log { position: absolute; width: min(380px, calc(100vw - 24px)); left: 50%; top: 47%; transform: translate(-50%, -50%); z-index: 3; }
+#logList { margin: 0; padding: 8px; height: min(340px, 56vh); overflow: auto; background: #fff; font: 13px/1.35 'Courier New', monospace; box-shadow: inset 1px 1px grey, inset -1px -1px #fff; user-select: text; }
+#logList dt { margin-top: 9px; font-weight: bold; }
+#logList dd { margin: 0 0 0 5ch; color: #000090; }
+.ico.im { background: linear-gradient(#000080, #000080) 7px 8px / 18px 3px no-repeat, linear-gradient(#889, #889) 7px 14px / 13px 2px no-repeat, linear-gradient(#ffffe0, #ffffe0) 3px 3px / 26px 18px no-repeat, linear-gradient(135deg, #ffffe0 50%, #0000 50%) 7px 21px / 8px 8px no-repeat; }
 #pad { display: none; --s: 112px; }
 #game.big-pad #pad { --s: 148px; }
 #game.touch #pad { display: block; }

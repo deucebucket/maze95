@@ -1,13 +1,13 @@
 import '98.css'
 import './style.css'
 import { WebGLRenderer } from 'three'
-import { Sim } from './sim.js'
+import { Sim, STILL } from './sim.js'
 import { Pilot } from './pilot.js'
 import { View } from './view.js'
 import { Sound } from './audio.js'
 import { catalog } from './scenes.js'
 import { Office } from './office.js'
-import { FILES, VOICES, ENDING } from './story.js'
+import { MESSAGES, VOICES, ENDING } from './story.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => { $(id).hidden = !on }
@@ -39,7 +39,7 @@ document.querySelectorAll('[name=aspect]').forEach((r) => { r.onchange = () => {
 $('defaults').onclick = () => { Object.assign(opts, DEFAULTS); showSettings(); applySettings() }
 showSettings()
 
-let state = 'menu' // menu | play | leave | faint | read | pause | error | office | wake | credits
+let state = 'menu' // menu | play | leave | faint | pause | error | office | wake | credits
 // ---------- Desktop ----------
 function openWindow(id) { show(id); show('startMenu', false); $('task').classList.toggle('active', !$('props').hidden) }
 document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => openWindow(b.dataset.open) })
@@ -61,31 +61,16 @@ function offerResume() {
 }
 offerResume()
 
-// Pages you have found are kept in a folder on the desktop. Gaps can be gone back for.
-const found = () => new Set(load('maze95.files', []))
-function showRoom() {
-  const have = found(), best = load('maze95.best', 0)
-  show('roomIcon', have.size > 0)
-  $('roomList').replaceChildren(...FILES.map((f, i) => {
-    const li = document.createElement('li'), b = document.createElement('button')
-    b.textContent = have.has(i) ? f.name : i <= best ? `(missing)  -  look again on level ${i + 1}` : '(missing)'
-    b.disabled = !have.has(i) && i > best
-    b.onclick = () => { if (have.has(i)) { $('page').dataset.from = 'menu'; openPage(f) } else begin(i) }
-    li.append(b)
-    return li
-  }))
+// Every message you have been sent is kept. Once he has woken you, so is what he meant.
+function showLog() {
+  const got = new Set(load('maze95.messages', [])), woken = load('maze95.woken', false)
+  show('logIcon', got.size > 0 || woken)
+  const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e }
+  $('logList').replaceChildren(...MESSAGES.flatMap((list, l) => list.flatMap((m, i) => (
+    woken ? [el('dt', `${m.at} ${m.text}`), el('dd', m.was)] : got.has(`${l}-${i}`) ? [el('dt', `${m.at} ${m.text}`)] : []))))
 }
-showRoom()
-function openPage(f) {
-  $('page-title').textContent = `${f.name} - Notepad`
-  $('pageText').textContent = f.text
-  if (state === 'menu') $('desktop').append($('page')); else $('stage').append($('page'))
-  show('page'); $('pageOk').focus()
-}
-$('pageOk').onclick = $('pageClose').onclick = () => {
-  show('page', false)
-  if (state === 'read') { state = 'play'; lock() }
-}
+showLog()
+$('logIcon').onclick = () => { showLog(); openWindow('log'); $('logList').scrollTop = 0 }
 
 // ---------- Rendering ----------
 const preview = { sim: new Sim() }
@@ -114,7 +99,7 @@ addEventListener('pointerdown', (e) => {
 }, true)
 const keys = new Set()
 
-const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', hand: '[something in the wall]', grab: '[it has hold of you]', beat: '[your heartbeat]', lightsOut: '[the lights go]', appear: '[a crash of sound]', wake: '[it breathes in]', groan: '[something vast, far off]', whisper: '[whispering]', wade: '[wading]', squeak: '[a squeak]', fake: '[a falling chime]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', hand: '[something in the wall]', grab: '[it has hold of you]', beat: '[your heartbeat]', lightsOut: '[the lights go]', appear: '[a crash of sound]', wake: '[it breathes in]', groan: '[something vast, far off]', whisper: '[whispering]', wade: '[wading]', squeak: '[a squeak]', message: '[a message]', fake: '[a falling chime]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
 sound.play = (name, o) => {
   play(name, o)
@@ -132,6 +117,8 @@ const sim = new Sim((event, data) => {
   if (state !== 'play') return
   if (event === 'step') { if (sim.cfg.blood) { sound.play('wade', { gain: 0.6 }); view.ripple(sim.player.x, sim.player.z) } else if (sim.loop >= 5) sound.play('step', { gain: 0.35 }) }
   else if (event === 'use') used(data)
+  else if (event === 'message') message(data)
+  else if (event === 'woken') wake()
   else if (event === 'hand') sound.play('hand', { at: data, gain: 1.1 })
   else if (event === 'grab') { sound.play('grab'); flash = Math.max(flash, 0.35) }
   else if (event === 'dark') sound.play('lightsOut')
@@ -140,7 +127,7 @@ const sim = new Sim((event, data) => {
   else if (event === 'gone') { flash = Math.max(flash, 0.9); view.surge = Math.min(1, view.surge + 0.6) }
   else if (event === 'fall') { sound.play('fall'); view.build(sim); sound.ambience(sim); plunge = 2; text('message', 'You were not supposed to find this.', 4) }
   else if (event === 'rise') { sound.play('rise'); view.build(sim); sound.ambience(sim); plunge = 1 }
-  else if (event === 'faint') { state = 'faint'; timer = 0; show('lids'); show('use', false); text('message', VOICES[Math.min(data.fails, VOICES.length - 1)], 4) }
+  else if (event === 'faint') { state = 'faint'; timer = 0; show('lids'); show('use', false); show('im', false); text('message', VOICES[Math.min(data.fails, VOICES.length - 1)], 4) }
   else if (event === 'press') sound.play('click', { gain: 1.4 })
   else if (event === 'fake') { sound.play('fake'); view.surge = Math.min(1, view.surge + 0.8) } // wrong one: it hits you
   else if (event === 'stalk') sound.play(sim.cfg.blood ? 'wade' : 'stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
@@ -155,20 +142,19 @@ const sim = new Sim((event, data) => {
 
 let plunge = 0 // coming up from black after a fall
 function used(o) {
-  if (o.kind === 'file') {
-    sound.play('paper')
-    const have = found().add(o.id)
-    save('maze95.files', [...have]); showRoom()
-    state = 'read'
-    keys.clear(); letGo()
-    document.exitPointerLock?.()
-    openPage(FILES[o.id])
-    return
-  }
   sound.play({ phone: 'dial', clock: 'tick', monitor: 'keyboard', mug: 'gulp', lavalamp: 'lamp', tv: 'shade' }[o.prop] || 'click')
   if (o.does === 'ring') setTimeout(() => sound.play('ping', { at: { x: sim.node.x, z: sim.node.z }, gain: 4 }), 1300)
   text('message', o.text, 4)
 }
+let mailLeft = 0 // counts game time, so pausing never eats a message
+function message(m) {
+  $('imTime').textContent = `${m.at} AM`
+  $('imText').textContent = m.text
+  show('im'); sound.play('message')
+  mailLeft = 6.5
+  save('maze95.messages', [...new Set(load('maze95.messages', [])).add(m.id)])
+}
+$('imClose').onclick = () => show('im', false)
 $('use').onclick = () => { if (state === 'play') sim.use() }
 
 // Walls move often on some levels, so the sound for it is rationed.
@@ -192,7 +178,8 @@ function enter(loop, again = false) {
   view.build(sim)
   view.roll = 0
   sound.ambience(sim)
-  save('maze95.loop', loop); save('maze95.best', Math.max(loop, load('maze95.best', 0)))
+  save('maze95.loop', loop)
+  show('im', false)
   plunge = 0; beat = 0; pulse = 0
   state = 'play'; timer = 0
   keys.clear()
@@ -216,9 +203,9 @@ function toMenu() {
   office?.dispose(); office = null
   document.exitPointerLock?.()
   $('stage').style.background = ''; $('view').style.opacity = ''
-  for (const id of ['game', 'pause', 'error', 'credits', 'lids', 'page', 'use']) show(id, false)
+  for (const id of ['game', 'pause', 'error', 'credits', 'lids', 'im', 'use']) show(id, false)
   $('message').classList.remove('on')
-  show('desktop'); show('props'); offerResume()
+  show('desktop'); show('props'); offerResume(); showLog()
   state = 'menu'
 }
 const startAt = () => (!$('resumeRow').hidden && $('resumeAt').checked ? load('maze95.loop', 0) : 0)
@@ -255,15 +242,16 @@ function snap() { // the ending: cut everything
   office = new Office(renderer, view)
   state = 'office'
   $('message').classList.remove('on')
-  show('hourglass', false); show('lids'); show('pad', false); show('use', false)
+  show('hourglass', false); show('lids'); show('pad', false); show('use', false); show('im', false)
   save('maze95.loop', 0)
 }
-// The other ending, for anyone who read every page.
+// The other ending, for anyone who stopped running.
 function wake() {
   sound.cut()
   document.exitPointerLock?.()
   state = 'wake'; timer = 0; beat = 0
-  show('hourglass', false); show('pad', false); show('use', false); show('lids')
+  save('maze95.woken', true)
+  show('hourglass', false); show('pad', false); show('use', false); show('im', false); show('lids')
   $('lids').style.setProperty('--shut', 1)
   $('view').style.opacity = 0; $('stage').style.background = '#fdfcf4'
   save('maze95.loop', 0)
@@ -276,11 +264,17 @@ You stopped running.
 There was a hand on your shoulder.
 It had been there the whole time.
 
-Ray says you were out for nearly an
-hour. He says you fought him. He says
-you kept asking where the shape was.
+Ray says you were out for nearly
+an hour. He says you fought him.
+He says you kept asking where the
+shape was.
 
 He has turned the monitor off.
+
+The boss found his umbrella.
+
+His messages are on your desktop.
+They read differently now.
 
 
         M A Z E 9 5 . S C R
@@ -317,15 +311,14 @@ The Q3 report is still not finished.
 
 
 
-There are pages you did not read.
 Somebody is still saying your name.
+He did ask you to hold still.
 
 Close this window to go back to work._`
-const truth = () => found().size === FILES.length
 function credits() {
   state = 'credits'
   show('credits'); show('lids', false)
-  const el = $('creditsText'), words = truth() ? TRUE_CREDITS : CREDITS
+  const el = $('creditsText'), words = office ? CREDITS : TRUE_CREDITS
   el.textContent = ''
   let i = 0
   const type = () => { if (state !== 'credits') return; el.textContent = words.slice(0, i += 2); el.scrollTop = el.scrollHeight; if (i < words.length) setTimeout(type, 45) }
@@ -344,7 +337,6 @@ const press = (k) => {
 }
 addEventListener('keydown', (e) => {
   if (state === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return
-  if (state === 'read') { if (/^(Escape|e|E| )$/.test(e.key)) { e.preventDefault(); $('pageOk').click() } return }
   if (e.key === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') $(!$('gameSettings').hidden ? 'gsOk' : 'resume').click(); else if (state === 'credits') toMenu(); return }
   if (state === 'office' && office.t > 9.6) { credits(); e.preventDefault(); return }
   const k = NAMES[e.key.toLowerCase()]
@@ -443,6 +435,7 @@ function step(dt) {
   sim.input.turn = on('right') - on('left')
   sim.input.strafe = stick ? stick.side : on('d') - on('a')
   sim.input.look = !!drag
+  if (mailLeft > 0 && (mailLeft -= dt) <= 0) show('im', false)
   sim.update(dt)
 }
 function frame(now) {
@@ -482,7 +475,7 @@ function frame(now) {
     // Touching the shape turns the room over, then the next maze begins.
     if (sim.loop === 9) {
       flash = 1.5; white = Math.max(0, timer - 0.55) * 3
-      if (timer > 0.9) { if (truth()) wake(); else snap(); return }
+      if (timer > 0.9) { snap(); return }
     } else {
       const k = Math.min(1, timer / 1.3), e = k * k * (3 - 2 * k)
       view.roll = Math.PI * e
@@ -507,11 +500,11 @@ function frame(now) {
   if (near) { const label = touch ? near.verb : `${near.verb}  (E)`; if ($('use').textContent !== label) $('use').textContent = label }
   const p = sim.player
   sound.listen(p, sim.viewYaw)
-  view.sync(['pause', 'error', 'read'].includes(state) ? 0 : dt)
+  view.sync(['pause', 'error'].includes(state) ? 0 : dt)
   // Now and then the picture tears, for one or two frames.
   const tear = sim.cfg.glitch && Math.sin(timer * 1.7) * Math.sin(timer * 4.3 + 1) > 0.88 ? sim.cfg.glitch * 2 : 0
   const close = sim.cfg.presence?.mode === 'hunt' && sim.follower.on ? Math.max(0, 1 - sim.follower.gap / 2.2) * 0.7 : 0
-  view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white), crt: opts.crt ? 1 : 0, bright: opts.bright / 100, dread, pulse })
+  view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white + (state === 'play' ? Math.max(0, sim.still / STILL - 0.2) ** 2 : 0)), crt: opts.crt ? 1 : 0, bright: opts.bright / 100, dread, pulse })
   if (sim.cfg.cursor && state === 'play' && (glass.wait -= dt) < 0) {
     glass.wait = 0.05 + Math.random() * 0.22
     glass.x = stage.clientWidth * (0.8 + Math.sin(timer * 0.21) * 0.15); glass.y = stage.clientHeight * (0.12 + Math.sin(timer * 0.33) * 0.08)
