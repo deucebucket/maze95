@@ -20,7 +20,7 @@ test('200 mazes per loop: connected, everything on a sensible spot', () => {
       assert.ok(m.run(start.x, start.z, start.dir) >= 3, `${at} start faces a corridor`)
       const exit = { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) }
       const d = m.distances(start)
-      assert.ok(d.get(`${exit.x},${exit.z}`) >= Math.max(...d.values()) * 0.6, `${at} exit is far`)
+      assert.ok(d.get(`${exit.x},${exit.z}`)   >= Math.max(...d.values()) * 0.7, `${at} exit is far`)
       for (const o of sim.odd.filter((o) => o.cell)) {
         assert.ok(m.open(o.cell.x, o.cell.z), `${at} ${o.id}`)
         if (o.dir !== undefined) assert.ok(!m.open(o.cell.x + DIRS[o.dir][0], o.cell.z + DIRS[o.dir][1]), `${at} ${o.id} has a wall`)
@@ -89,15 +89,6 @@ test('late mazes rearrange out of sight and stay connected', () => {
   }
 })
 
-test('exit stays asleep until enough is noticed', () => {
-  const sim = make(1, 5)
-  Object.assign(sim.player, { x: sim.node.x, z: sim.node.z, cell: { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) } })
-  sim.update(DT)
-  assert.equal(sim.done, false)
-  sim.notice('logo'); sim.notice('wood'); sim.update(DT)
-  assert.equal(sim.done, true)
-})
-
 test('stalker catches a player who stops, and sends them back', () => {
   const events = []
   const sim = make(8, 2, (e) => events.push(e)), pilot = new Pilot(sim)
@@ -106,41 +97,6 @@ test('stalker catches a player who stops, and sends them back', () => {
   run(sim, 15)
   assert.ok(events.includes('caught'))
   assert.deepEqual(sim.player.cell, { x: sim.start.x, z: sim.start.z })
-})
-
-test('a rat you meet leads you to something you missed, then to the exit', () => {
-  for (const loop of [0, 1, 3, 4, 5]) for (let seed = 0; seed < 4; seed++) {
-    const events = []
-    const sim = make(loop, seed, (e) => events.push(e)), r = sim.rats.find((r) => r.roams), p = sim.player
-    const follow = (goal) => {
-      for (let t = 0; t < 120; t += DT) {
-        if (Math.hypot(r.x - p.x, r.z - p.z) > 0.8) { p.x += (r.x - p.x) * 0.05; p.z += (r.z - p.z) * 0.05 }
-        sim.updateRats(DT)
-        assert.ok(sim.maze.open(Math.floor(r.x), Math.floor(r.z)))
-        if (Math.floor(r.x) === goal.x && Math.floor(r.z) === goal.z) return true
-      }
-      return false
-    }
-    p.x = r.x; p.z = r.z
-    if (!sim.node.awake) {
-      const goal = sim.ratTarget({ x: Math.floor(r.x), z: Math.floor(r.z) })
-      assert.ok(sim.odd.some((o) => o.cell === goal))
-      assert.ok(follow(goal), `loop ${loop} change`)
-      sim.node.awake = true
-    }
-    assert.ok(follow({ x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) }), `loop ${loop} exit`)
-    assert.ok(events.includes('squeak'))
-  }
-})
-
-test('the sign counts what is left up close, and reads Open when the exit wakes', () => {
-  assert.equal(make(0, 1).sign, 'OpenGL')
-  const sim = make(1, 1)
-  assert.equal(sim.sign, 'OpenGL')
-  sim.player.x = sim.logo.x + 0.5; sim.player.z = sim.logo.z + 0.5
-  assert.equal(sim.sign, '2 left')
-  sim.notice('wood'); sim.notice('sign')
-  assert.equal(sim.sign, 'Open')
 })
 
 test('levels 2 to 10 each own at least 100 scenes, and share none', () => {
@@ -180,4 +136,62 @@ test('no scene repeats until a level has shown nearly all of them', () => {
     if (seen.size >= 80) break
   }
   assert.ok(plays >= 12)
+})
+
+test('the shape is always the way out: nothing else is needed', () => {
+  for (let loop = 0; loop < 10; loop++) {
+    const sim = make(loop, 5)
+    Object.assign(sim.player, { x: sim.node.x, z: sim.node.z, cell: { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) } })
+    sim.update(DT)
+    assert.ok(sim.done, `loop ${loop}`)
+  }
+})
+
+test('the Start button hangs in view and is pressed by walking through it', () => {
+  for (let loop = 0; loop < 10; loop++) {
+    const events = [], sim = make(loop, 9, (e) => events.push(e))
+    assert.ok(sim.facing(sim.button.x, sim.button.z) > 0.999, `loop ${loop} straight ahead`)
+    sim.input.fwd = 1
+    run(sim, 2)
+    assert.ok(events.includes('press'), `loop ${loop} pressed`)
+  }
+})
+
+test('a rat you meet leads you to the shape', () => {
+  for (const loop of [0, 1, 3, 4, 5]) for (let seed = 0; seed < 4; seed++) {
+    const sim = make(loop, seed), r = sim.rats.find((r) => r.roams), p = sim.player
+    p.x = r.x; p.z = r.z
+    let there = false
+    for (let t = 0; t < 150 && !there; t += DT) {
+      if (Math.hypot(r.x - p.x, r.z - p.z) > 0.8) { p.x += (r.x - p.x) * 0.05; p.z += (r.z - p.z) * 0.05 }
+      sim.updateRats(DT)
+      assert.ok(sim.maze.open(Math.floor(r.x), Math.floor(r.z)))
+      there = Math.hypot(r.x - sim.node.x, r.z - sim.node.z) < 0.1
+    }
+    assert.ok(there, `loop ${loop} seed ${seed}`)
+  }
+})
+
+test('the presence follows, reacts to being looked at, and only hunts in loop 8', () => {
+  for (let loop = 2; loop < 10; loop++) {
+    const count = {}, sim = make(loop, 3, (e) => { count[e] = (count[e] || 0) + 1 }), pilot = new Pilot(sim)
+    let bodies = 0
+    for (let t = 0; t < 14 && !sim.done; t += DT) { pilot.update(DT); sim.update(DT); bodies = Math.max(bodies, sim.follower.bodies.length) }
+    const mode = sim.cfg.presence.mode
+    assert.ok(count.stalk > 0, `loop ${loop} heard`)
+    assert.equal(bodies > 0, mode !== 'echo', `loop ${loop} seen`)
+    if (mode === 'crowd') assert.ok(bodies >= 4)
+    if (mode !== 'hunt') assert.ok(!count.caught)
+    if (mode === 'watch' || mode === 'stand') {
+      const f = sim.follower, p = sim.player
+      sim.input.fwd = 0
+      f.hide = 0; sim.update(DT); sim.update(DT)
+      p.look = 0; p.yaw = Math.atan2(-(f.x - p.x), -(f.z - p.z)); p.turning = p.move = null
+      if (sim.facing(f.x, f.z) < 0.9) continue // round a corner this time
+      const at = f.at
+      for (let t = 0; t < 1; t += DT) sim.updatePresence(DT)
+      if (mode === 'watch') assert.equal(f.bodies.length, 0, 'gone once looked at')
+      else assert.equal(f.at, at, 'frozen while looked at')
+    }
+  }
 })

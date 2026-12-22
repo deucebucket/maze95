@@ -5,19 +5,32 @@ import { Stage } from './stage.js'
 import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
-const shared = { uTime: { value: 0 }, uBreathe: { value: 0 } }
+const shared = { uTime: { value: 0 }, uBreathe: { value: 0 }, uTwist: { value: 0 }, uBend: { value: new THREE.Vector2() } }
 
-function breathing(mat) {
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared)
-    s.vertexShader = 'uniform float uTime;uniform float uBreathe;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+// Every material in the maze goes through here. Walls breathe; and everything,
+// scenery included, winds and bends with distance, so halls corkscrew ahead of you
+// while the ground at your feet stays put.
+function warp(mat, breathe = false) {
+  if (mat.userData.warped) return mat
+  mat.userData.warped = true
+  const wave = breathe ? `
       vec4 wp = modelMatrix * vec4(position, 1.);
       float b = sin(uTime * 1.3 + wp.x * 2.1 + wp.z * 1.7) + .35 * sin(uTime * 7. + wp.y * 9. + wp.x * 5.);
       transformed.x += b * uBreathe * sin(wp.y * 3.1416);
-      transformed.z += b * uBreathe * sin(wp.y * 3.1416) * .8;`)
+      transformed.z += b * uBreathe * sin(wp.y * 3.1416) * .8;` : ''
+  mat.customProgramCacheKey = () => (breathe ? 'warp-breathe' : 'warp')
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared)
+    s.vertexShader = 'uniform float uTime; uniform float uBreathe; uniform float uTwist; uniform vec2 uBend;\n' + s.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${wave}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      float far = max(0., -mvPosition.z - .6), turn = uTwist * far, ct = cos(turn), st = sin(turn);
+      mvPosition.xy = mat2(ct, st, -st, ct) * mvPosition.xy + uBend * far * far;
+      gl_Position = projectionMatrix * mvPosition;`)
   }
   return mat
 }
+const breathing = (mat) => warp(mat, true)
 
 class Quads {
   constructor() { this.pos = []; this.uv = []; this.col = []; this.idx = [] }
@@ -71,6 +84,43 @@ const POST = {
     }`,
 }
 
+// The trip. Works on the finished picture and on the last one, so what you saw a
+// moment ago keeps flowing outward under what you see now. The middle stays readable.
+const TRIP = {
+  uniforms: { map: { value: null }, prev: { value: null }, uTime: { value: 0 }, uTrip: { value: 0 }, uTrail: { value: 0 }, uFold: { value: 0 }, uAspect: { value: 1 } },
+  vertexShader: POST.vertexShader,
+  fragmentShader: `
+    varying vec2 vUv; uniform sampler2D map, prev; uniform float uTime, uTrip, uTrail, uFold, uAspect;
+    vec3 hue(vec3 c, float a){ vec3 k = vec3(.57735); return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1. - cos(a)); }
+    void main(){
+      vec2 c = vUv - .5; c.x *= uAspect;
+      float r = length(c), a = atan(c.y, c.x), edge = smoothstep(.08, .6, r);
+      // Swim
+      vec2 w = vec2(sin(c.y * 9. + uTime * .9) + sin(c.y * 21. - uTime * 1.3) * .4, cos(c.x * 8. - uTime * .8) + sin(c.x * 19. + uTime) * .4) * .014 * uTrip * (.35 + edge);
+      // Fold the edges into a kaleidoscope now and then
+      float seg = 6.28318 / 6., fa = abs(mod(a + uTime * .12, seg) - seg * .5);
+      vec2 folded = vec2(cos(fa), sin(fa)) * r;
+      vec2 q = mix(c, folded, uFold * edge) + w;
+      q *= 1. + sin(r * 16. - uTime * 1.8) * .025 * uTrip * edge;
+      q.x /= uAspect;
+      vec2 uv = 1. - abs(1. - mod(q + .5, 2.));
+      float s = .007 * uTrip * (.3 + r * 2.);
+      vec3 col = vec3(texture2D(map, uv + vec2(s, 0.)).r, texture2D(map, uv).g, texture2D(map, uv - vec2(s, 0.)).b);
+      float l = dot(col, vec3(.3, .59, .11));
+      col = max(hue(col, uTrip * (sin(uTime * .23) * 2.6 + sin(r * 5. - uTime * .7) * 1.8 * edge + sin(a * 2. + uTime * .4) * .9 * edge + l * 1.2)), 0.);
+      // Colour gets louder the further gone you are.
+      float g = dot(col, vec3(.3, .59, .11));
+      col = max(mix(vec3(g), col, 1. + uTrip * 1.3), 0.) * (1. + uTrip * .55);
+      vec3 pal = .5 + .5 * cos(6.28318 * (vec3(0., .33, .67) + l * 1.3 + r * .7 - uTime * .07));
+      col = mix(col, pal * pal * (l * 3.4 + .02), smoothstep(.3, 1., uTrip) * .62 * (.35 + .65 * edge));
+      // Trails
+      vec2 pc = (vUv - .5) * (1. - .012 * uTrip);
+      float ta = .006 * uTrip * sin(uTime * .31), tc = cos(ta), ts = sin(ta);
+      vec3 old = hue(texture2D(prev, mat2(tc, ts, -ts, tc) * pc + .5).rgb, .05 * uTrip);
+      gl_FragColor = vec4(mix(col, max(old, 0.), uTrail * (.45 + .55 * edge)), 1.);
+    }`,
+}
+
 export class View {
   constructor(renderer) {
     this.renderer = renderer
@@ -78,6 +128,10 @@ export class View {
     this.camera.rotation.order = 'YXZ'
     this.target = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType })
     this.post = new THREE.ShaderMaterial({ ...POST, uniforms: THREE.UniformsUtils.clone(POST.uniforms), depthTest: false, depthWrite: false })
+    this.trip = new THREE.ShaderMaterial({ ...TRIP, uniforms: THREE.UniformsUtils.clone(TRIP.uniforms), depthTest: false, depthWrite: false })
+    this.echo = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }))
+    this.fresh = true
+    this.surge = 0
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post)
     this.quad.frustumCulled = false
     this.postScene = new THREE.Scene().add(this.quad)
@@ -92,6 +146,8 @@ export class View {
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
     this.target.setSize(Math.floor(w * dpr), Math.floor(h * dpr))
+    this.echo.forEach((t) => t.setSize(Math.floor(w * dpr), Math.floor(h * dpr)))
+    this.fresh = true
     this.post.uniforms.uRes.value.set(w * dpr, h * dpr)
     this.camera.aspect = w / h
     this.fov = w / h > 1.5 ? 56 : w / h < 0.7 ? 92 : w / h < 1 ? 76 : 62
@@ -111,6 +167,7 @@ export class View {
     this.stage = new Stage(sim)
     const { cfg, maze } = sim
     this.sim = sim
+    if (!again) { this.fresh = true; this.surge = 0 }
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0)
     if (cfg.fog) this.scene.fog = new THREE.Fog(0x000000, 0.8, cfg.fog)
@@ -166,8 +223,8 @@ export class View {
       // Turn each stain a different way.
       const spin = Math.floor(dice(x, z, 6) * 4), uv = [[0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]]
       const up = cfg.flip ? tile : 'floor', down = cfg.flip ? 'floor' : tile
-      bucket(variant(up, x, z, 7)).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], uv[up === 'stained' ? spin : 0], 0.95, 2)
-      bucket(variant(down, x, z, 8)).add([x, 1, z], [1, 0, 0], [0, 0, 1], uv[down === 'stained' ? spin : 0], 0.9, 2)
+      bucket(variant(up, x, z, 7)).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], uv[up === 'stained' ? spin : 0], 0.95, 4)
+      bucket(variant(down, x, z, 8)).add([x, 1, z], [1, 0, 0], [0, 0, 1], uv[down === 'stained' ? spin : 0], 0.9, 4)
       DIRS.forEach((_, d) => {
         if (!joined(x, z, d)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d]); return }
         if (h === 0.5) return
@@ -204,6 +261,7 @@ export class View {
     }
     this.scene.add(this.stage.group)
     this.addProps(sim, pipes)
+    this.scene.traverse((o) => { if (o.material) { warp(o.material); o.frustumCulled = false } })
     shared.uBreathe.value = cfg.breathe
   }
 
@@ -227,17 +285,21 @@ export class View {
     this.logo = null
     if (cfg.logo) {
       const at = sim.logo
-      this.logo = this.board(logoTexture('OpenGL'), 0.74, 0.37)
+      this.logo = this.board(logoTexture(cfg.logoText), 0.74, 0.37)
       if (cfg.logo === 'logoWide') this.logo.scale.set(1.28, 0.62, 1)
       if (cfg.flip) this.logo.rotation.z = Math.PI
       this.onWall(this.logo, at.x, at.z, at.dir, 0.52, 0.12)
     }
-    if (!cfg.wire) {
-      const text = cfg.odd.find((o) => o.sign)?.sign || (sim.loop >= 7 ? 'Stay' : 'Start')
-      this.sign = this.board(signTexture(text), 0.52, 0.2)
-      this.onWall(this.sign, sim.start.x, sim.start.z, (sim.start.dir + 2) % 4, 0.5, 0.04)
-      if (cfg.flip) this.sign.rotation.z = Math.PI
-    }
+    this.sign = this.board(signTexture(cfg.start), 0.6, 0.225, { fog: false })
+    this.sign.position.set(sim.button.x, 0.5, sim.button.z)
+    this.sign.rotation.y = yawOf(sim.start.dir)
+    this.eyes = sim.eyes.map((e) => {
+      const m = this.board(eyeTextures()[4], e.size, e.size), [dx, dz] = DIRS[e.dir]
+      this.onWall(m, e.x, e.z, e.dir, e.y, 0.035)
+      m.position.x += -dz * e.off; m.position.z += dx * e.off
+      m.material.color.offsetHSL(e.k, 0.3, 0)
+      return { m, e }
+    })
     if (cfg.node === 'eye') this.nodeMesh = this.board(eyeTextures()[0], 0.62, 0.62)
     else {
       const geo = new THREE.IcosahedronGeometry(0.21, 0), tones = [0xd0d0d8, 0x9aa4c8, 0xb8b8c0, 0x8088a8, 0xe0dcc8]
@@ -247,6 +309,11 @@ export class View {
       this.nodeMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }))
       this.scene.add(this.nodeMesh)
     }
+    this.fakes = sim.fakes.map((f) => {
+      const m = this.nodeMesh.clone(); m.material = this.nodeMesh.material.clone()
+      this.scene.add(m)
+      return { m, f }
+    })
     const dice = rng(sim.seed)
     this.rats = sim.rats.flatMap((r) => {
       const n = r.kind === 'cluster' ? 5 : 1, front = r.kind !== 'scurry'
@@ -259,17 +326,23 @@ export class View {
     })
     this.printMeshes = []
     this.shadeMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
-    this.stalkMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
+    this.bodies = Array.from({ length: cfg.presence?.count || 1 }, () => this.board(sprite('shade'), 0.31, 0.93, { fog: false }))
     this.creepMesh = this.board(wallTexture('rust'), 1, 1)
     this.pipes = cfg.pipes ? pipes || new Pipes(maze) : null
     if (this.pipes) this.scene.add(this.pipes.group)
   }
 
+  blink(t) { const b = t % 3.4; return b < 0.07 ? 2 : b < 0.16 ? 1 : b < 0.24 ? 3 : 4 }
+
   sync(dt) {
+    this.dt = dt || 1 / 60
+    this.surge *= Math.exp(-dt * 0.5)
     const { sim, camera } = this, { cfg, player: p, node } = sim, time = sim.time
     shared.uTime.value = time
     this.walk += p.moved * 5.2
-    const mild = this.calm ? 0.2 : 1
+    const mild = this.calm ? 0.2 : 1, gone = Math.min(1.4, 0.6 + time / 100 + this.surge)
+    shared.uTwist.value = Math.sin(time * 0.29) * cfg.twist * gone * mild
+    shared.uBend.value.set(Math.sin(time * 0.23 + 1), Math.cos(time * 0.17) * 0.6).multiplyScalar(cfg.twist * 0.22 * gone * mild)
     const sway = this.calm ? cfg.sway * 0.25 : cfg.sway
     camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(time * 0.9) * 0.006 * sway, p.z)
     camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway + Math.sin(time * 0.37) * cfg.tilt * mild)
@@ -282,15 +355,23 @@ export class View {
     const face = (m) => { m.rotation.y = Math.atan2(p.x - m.position.x, p.z - m.position.z) }
     if (cfg.node === 'eye') {
       face(n)
-      const blink = time % 3.4, f = !node.awake ? 0 : blink < 0.07 ? 2 : blink < 0.16 ? 1 : blink < 0.24 ? 3 : 4
-      n.material.map = eyeTextures()[f]
-    } else {
-      const k = node.awake ? 1 : 0.12
-      n.rotation.x += dt * 1.1 * k; n.rotation.y += dt * 1.6 * k
-      n.material.color.setScalar(node.awake ? 1 : 0.32)
-      n.scale.setScalar(node.awake ? 1 + 0.25 * Math.exp(-(time - node.wokeAt) * 3) : 0.8)
+      n.material.map = eyeTextures()[this.blink(time)]
+    } else { n.rotation.x += dt * 1.1; n.rotation.y += dt * 1.6 }
+    for (const { m, f } of this.fakes) { // a burst fake swells and is gone
+      const k = f.popped ? (time - f.popped) * 3 : 0
+      m.visible = k < 1
+      m.position.set(f.x, 0.5 + Math.sin(time * 1.7 + f.x) * 0.04, f.z)
+      m.rotation.copy(n.rotation); m.scale.setScalar(1 + k * 3)
     }
-    if (this.logo) this.logo.material.map = logoTexture(sim.sign)
+    this.sign.visible = !sim.pressed
+    this.sign.position.y = 0.5 + Math.sin(time * 1.4) * 0.02
+    if (sim.loop >= 5) this.sign.rotation.z = Math.sin(time * 0.8) * 0.08 * sim.loop - (sim.loop === 6 ? Math.PI : 0)
+    for (const { m, e } of this.eyes) { // they open as you come near, and lean after you
+      const near = Math.hypot(m.position.x - p.x, m.position.z - p.z)
+      m.material.map = eyeTextures()[near > 3.2 ? 1 : this.blink(time + e.at)]
+      m.scale.setScalar(1 + Math.sin(time * 1.1 + e.at) * 0.08)
+      m.rotation.z = Math.sin(time * 0.6 + e.at) * 0.25
+    }
     if (this.logo && !cfg.wire) this.logo.position.y = 0.52 + Math.sin(time * 1.1) * 0.03
 
     for (const { mesh, r, i, size } of this.rats) {
@@ -317,15 +398,20 @@ export class View {
       m.position.set(q.x, 0.004, q.z)
       this.printMeshes.push(m)
     }
-    const s = sim.shade, k = sim.stalker, c = sim.creep
+    const s = sim.shade, c = sim.creep
     this.shadeMesh.visible = s.on
-    if (cfg.stalker) { // the walls throb with your pulse
+    if (cfg.presence?.mode === 'hunt') { // the walls throb with your pulse
       const beat = cfg.light * (1 - 0.25 * mild * Math.max(0, Math.sin(time * 5.2)) ** 6)
       for (const mat of Object.values(this.materials)) mat.color.set(cfg.tint).multiplyScalar(beat)
     }
     this.shadeMesh.position.set(s.x, 0.47, s.z); face(this.shadeMesh)
-    this.stalkMesh.visible = !!cfg.stalker && k.on
-    this.stalkMesh.position.set(k.x + (Math.random() - 0.5) * 0.02, 0.47, k.z); face(this.stalkMesh)
+    this.bodies.forEach((m, i) => {
+      const b = sim.follower.bodies[i]
+      m.visible = !!b
+      if (!b) return
+      m.position.set(b.x + (Math.random() - 0.5) * 0.015, 0.47, b.z); face(m)
+      m.scale.set(1, 1 + Math.sin(time * 0.7 + i) * 0.03, 1)
+    })
     this.creepMesh.visible = c.on
     this.creepMesh.position.set(c.x, 0.5, c.z); this.creepMesh.rotation.y = yawOf(c.dir)
 
@@ -335,10 +421,17 @@ export class View {
     }
     if (cfg.wire) {
       // Wireframe first; then it drops toward black as the pipes take over.
-      const dark = Math.max(0.16, 1 - time / 26), hue = sim.node.awake ? 0 : 0.37
-      this.wires.forEach((w) => w.material.color.setHSL(hue, 0.9, (w.isWall ? 0.42 : 0.2) * dark))
+      const dark = Math.max(0.4, 1 - time / 40), hue = (0.37 + time * 0.03) % 1
+      this.wires.forEach((w) => w.material.color.setHSL(hue, 0.9, (w.isWall ? 0.55 : 0.3) * dark))
       this.pipes.update(dt, time)
     }
+  }
+
+  // How far gone you are: set by the level, deeper the longer you stay, in slow waves.
+  depth() {
+    const { cfg, time } = this.sim
+    const d = cfg.trip * (0.55 + 0.45 * Math.min(1, time / 50)) * (0.86 + 0.14 * Math.sin(time * 0.35)) + this.surge * 0.5
+    return Math.min(1, d) * (this.calm ? 0.25 : 1)
   }
 
   render({ glitch = 0, fade = 1, white = 0, crt = 1, bright = 1 } = {}) {
@@ -349,6 +442,22 @@ export class View {
     u.uFade.value = fade; u.uWhite.value = this.calm ? 0 : white; u.uCrt.value = crt; u.uBright.value = bright
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.scene, this.camera)
+    const deep = this.depth()
+    if (deep > 0.01) {
+      const t = this.trip.uniforms, [now, before] = this.echo, time = this.sim.time + 40
+      t.map.value = this.target.texture; t.prev.value = before.texture
+      t.uTime.value = time; t.uTrip.value = deep; t.uAspect.value = this.camera.aspect
+      // Trails fade at the same speed whatever the frame rate.
+      t.uTrail.value = this.fresh ? 0 : Math.pow(Math.min(0.93, 0.55 + deep * 0.36), Math.max(0.5, this.dt * 60)) * Math.min(1, deep * 2.2)
+      t.uFold.value = this.calm ? 0 : Math.max(0, deep - 0.4) * 1.5 * Math.max(0, Math.sin(time * 0.21)) ** 3
+      this.quad.material = this.trip
+      this.renderer.setRenderTarget(now)
+      this.renderer.render(this.postScene, this.flat)
+      this.quad.material = this.post
+      u.map.value = now.texture
+      this.echo.reverse()
+      this.fresh = false
+    }
     this.renderer.setRenderTarget(null)
     this.renderer.render(this.postScene, this.flat)
   }
@@ -360,7 +469,7 @@ class Pipes {
     this.group = new THREE.Group(); this.maze = maze; this.heads = []; this.clock = 0; this.count = 0
     this.tube = new THREE.CylinderGeometry(0.045, 0.045, 0.5, 10)
     this.ball = new THREE.SphereGeometry(0.07, 10, 8)
-    this.colors = [0xd03030, 0x30b050, 0x3060d8, 0xd8c030, 0xb0b0b8].map((color) => new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0xffffff }))
+    this.colors = [0xd03030, 0x30b050, 0x3060d8, 0xd8c030, 0xb0b0b8].map((color) => warp(new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0xffffff })))
   }
   update(dt, time) {
     this.clock += dt
