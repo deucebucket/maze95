@@ -41,13 +41,6 @@ export class Maze {
   // Layout coordinates to (possibly stretched) grid coordinates.
   place(x, z, dir) { return { x, z: dir === S ? this.last[z] : this.first[z] } }
 
-  // Inverse of place(), for the overlay map, which refuses to admit the stretch.
-  layoutRow(z) {
-    const cell = Math.max(0, Math.min(this.h - 1, Math.floor(z)))
-    const row = this.first.findLastIndex((f) => f <= cell)
-    return row + (z - this.first[row]) / (this.last[row] - this.first[row] + 1)
-  }
-
   cells() {
     const out = []
     for (let z = 0; z < this.h; z++) for (let x = 0; x < this.w; x++) if (this.open(x, z)) out.push({ x, z })

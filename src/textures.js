@@ -304,13 +304,12 @@ function eye(openness, asleep) {
   })
   return c
 }
-function logo() {
+function logo(text) {
   const [c, ctx] = canvas(128, 64)
   ctx.strokeStyle = '#d8d8e8'; ctx.lineWidth = 3
   ctx.beginPath(); ctx.ellipse(64, 32, 58, 21, -0.12, 0.35, 5.9); ctx.stroke()
-  pixelText(ctx, 'OpenGL', 65, 34, 31, '#202040', { font: 'Arial, sans-serif' })
-  pixelText(ctx, 'OpenGL', 63, 32, 31, '#ffffff', { font: 'Arial, sans-serif' })
-  plot(ctx, 128, 64, () => null)
+  pixelText(ctx, text, 65, 34, 31, '#202040', { font: 'Arial, sans-serif' })
+  pixelText(ctx, text, 63, 32, 31, '#ffffff', { font: 'Arial, sans-serif' })
   const d = ctx.getImageData(0, 0, 128, 64)
   for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 120 ? 255 : 0
   ctx.putImageData(d, 0, 0)
@@ -356,6 +355,7 @@ const memo = (key, make) => { if (!cache.has(key)) cache.set(key, make()); retur
 export const wallTexture = (name) => memo(`w:${name}`, () => { const [c, ctx] = canvas(128); WALLS[name](ctx); return toTexture(c) })
 export const floorTexture = () => memo('floor', () => { const [c, ctx] = canvas(64); concrete(ctx); return toTexture(c) })
 export const ceilingTexture = (stained) => memo(`ceil:${stained}`, () => { const [c, ctx] = canvas(64); ceilingTile(ctx, stained); return toTexture(c) })
+export const logoTexture = (text) => memo(`logo:${text}`, () => toTexture(logo(text), false))
 export const signTexture = (text) => memo(`sign:${text}`, () => toTexture(sign(text), false))
 export const eyeTextures = () => memo('eye', () => [toTexture(eye(0.02, true), false), ...[0.05, 0.4, 0.75, 1].map((o) => toTexture(eye(o, false), false))])
-export const sprite = (name) => memo(`s:${name}`, () => toTexture({ rat: () => ascii(RAT), ratFront: () => ascii(RAT_FRONT), logo, shade, print }[name](), false))
+export const sprite = (name) => memo(`s:${name}`, () => toTexture({ rat: () => ascii(RAT), ratFront: () => ascii(RAT_FRONT), shade, print }[name](), false))

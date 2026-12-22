@@ -13,9 +13,9 @@ const show = (id, on = true) => { $(id).hidden = !on }
 // ---------- Settings ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
-const opts = { aspect: '4:3', crt: true, map: false, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, volume: 80, sens: 100, ...load('maze95.settings', {}) }
+const opts = { aspect: '4:3', crt: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, volume: 80, sens: 100, ...load('maze95.settings', {}) }
 const sound = new Sound()
-for (const key of ['crt', 'map', 'calm', 'captions']) {
+for (const key of ['crt', 'calm', 'captions']) {
   $(key).checked = opts[key]
   $(key).onchange = () => { opts[key] = $(key).checked; save('maze95.settings', opts) }
 }
@@ -78,7 +78,7 @@ addEventListener('pointerdown', (e) => {
 }, true)
 const keys = new Set(), held = new Set()
 
-const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
 sound.play = (name, o) => {
   play(name, o)
@@ -101,6 +101,7 @@ const sim = new Sim((event, data) => {
   else if (event === 'stalk') sound.play('stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
   else if (event === 'creep') { sound.play('creep', { gain: 0.35 + 0.5 * data.near }); flash = Math.max(flash, 0.2) }
   else if (event === 'shade') { sound.play('shade'); flash = 0.7 }
+  else if (event === 'squeak') sound.play('squeak', { at: data })
   else if (event === 'flee') sound.play('flee', { at: sim.node })
   else if (event === 'caught') { sound.play('caught'); flash = 1.6; text('message', "DON'T STOP.", 2) }
   else if (event === 'complete') { state = 'leave'; timer = 0; if (sim.loop < 9) sound.play('flip') }
@@ -218,7 +219,6 @@ const press = (k) => {
   if (k === 'left' || k === 'a') sim.turn(-1)
   if (k === 'right' || k === 'd') sim.turn(1)
 }
-const toggleMap = () => { opts.map = $('map').checked = !opts.map; save('maze95.settings', opts) }
 addEventListener('keydown', (e) => {
   if (state === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') $('resume').click(); else if (state === 'credits') toMenu(); return }
@@ -226,7 +226,6 @@ addEventListener('keydown', (e) => {
   const k = NAMES[e.key.toLowerCase()]
   if (state !== 'play') return
   if (k) { e.preventDefault(); if (!e.repeat) { keys.add(k); press(k) } }
-  if (e.key.toLowerCase() === 'm' && !e.repeat) toggleMap()
 })
 addEventListener('keyup', (e) => keys.delete(NAMES[e.key.toLowerCase()]))
 addEventListener('blur', () => { keys.clear(); held.clear(); pause() })
@@ -257,7 +256,7 @@ document.querySelectorAll('[data-pad]').forEach((b) => {
   const k = b.dataset.pad, off = () => held.delete(k)
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault(); b.setPointerCapture(e.pointerId)
-    if (k === 'pause') pause(); else if (k === 'map') toggleMap(); else { held.add(k); press(k) }
+    if (k === 'pause') pause(); else { held.add(k); press(k) }
   })
   b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off)
   b.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -272,7 +271,6 @@ function resize() {
   Object.assign(stage.style, { width: `${w}px`, height: `${h}px` })
   view.resize(w, h, Math.min(devicePixelRatio || 1, 2) * quality, quality < 1 ? 0 : 4)
   stage.style.setProperty('--u', `${w / 100}px`)
-  $('overlay').width = w; $('overlay').height = h
 }
 addEventListener('resize', resize)
 
@@ -282,34 +280,6 @@ function adapt(ms) {
   if (++settle < 20 || ms > 1000) return
   slow = slow * 0.9 + ms * 0.1
   if (slow > 38 && quality > 0.3) { quality = Math.max(0.3, quality * 0.7); slow = settle = 0; resize() }
-}
-
-// ---------- Overlay map: always shows the maze you remember ----------
-function drawMap() {
-  const c = $('overlay').getContext('2d'), { width: w, height: h } = $('overlay')
-  c.clearRect(0, 0, w, h)
-  if (!opts.map || state === 'office' || state === 'credits' || state === 'menu') return
-  const s = Math.floor(Math.min(w, h) * 0.055), ox = Math.floor((w - s * 10) / 2), oy = Math.floor((h - s * 10) / 2)
-  const X = (x) => ox + x * s, Y = (z) => oy + sim.maze.layoutRow(z) * s
-  c.strokeStyle = sim.loop >= 7 ? '#ff5050' : '#ffffff'; c.lineWidth = 1.5; c.beginPath()
-  for (let r = 0; r < 10; r++) for (let x = 0; x < 10; x++) {
-    const z = sim.maze.first[r], open = (a, b) => b >= 0 && b < 10 && sim.maze.open(a, sim.maze.first[b])
-    if (!sim.maze.open(x, z)) continue
-    const px = ox + x * s, py = oy + r * s
-    if (!open(x, r - 1)) { c.moveTo(px, py); c.lineTo(px + s, py) }
-    if (!open(x, r + 1)) { c.moveTo(px, py + s); c.lineTo(px + s, py + s) }
-    if (!open(x - 1, r)) { c.moveTo(px, py); c.lineTo(px, py + s) }
-    if (!open(x + 1, r)) { c.moveTo(px + s, py); c.lineTo(px + s, py + s) }
-  }
-  c.stroke()
-  const dot = (x, z, f, k = 0.16) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), Y(z), s * k, 0, 7); c.fill() }
-  if (sim.node.awake) dot(sim.node.x, sim.node.z, '#c0c0ff')
-  sim.rats.forEach((r) => dot(r.x, r.z, '#a08060', 0.1))
-  if (sim.shade.on) dot(sim.shade.x, sim.shade.z, '#000000', 0.2)
-  if (sim.stalker.on) dot(sim.stalker.x, sim.stalker.z, '#000000', 0.24)
-  const p = sim.player
-  c.save(); c.translate(X(p.x), Y(p.z)); c.rotate(-sim.viewYaw); c.fillStyle = '#ffff00'
-  c.beginPath(); c.moveTo(0, -s * 0.34); c.lineTo(s * 0.22, s * 0.26); c.lineTo(-s * 0.22, s * 0.26); c.fill(); c.restore()
 }
 
 // ---------- Main loop ----------
@@ -340,7 +310,6 @@ function frame(now) {
     office.render()
     $('lids').style.setProperty('--shut', 1 - open)
     if (state === 'office' && office.t > 16) credits()
-    drawMap()
     return
   }
   adapt(ms)
@@ -372,7 +341,6 @@ function frame(now) {
     glass.x = stage.clientWidth * (0.8 + Math.sin(timer * 0.21) * 0.15); glass.y = stage.clientHeight * (0.12 + Math.sin(timer * 0.33) * 0.08)
     $('hourglass').style.transform = `translate(${glass.x}px, ${glass.y}px)`
   }
-  drawMap()
 }
 requestAnimationFrame(frame)
 

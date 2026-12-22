@@ -86,6 +86,7 @@ export class Sound {
       shade: () => { T(62, t, 1.6, { type: 'sawtooth', gain: 0.22, to: 41 }); Z(t, 0.25, { f: 3800, gain: 0.22 }) },
       caught: () => { Z(t, 1.1, { type: 'highpass', f: 500, gain: 0.7 }); T(95, t, 1.1, { type: 'square', gain: 0.4, to: 32 }) },
       flee: () => T(700, t, 0.2, { type: 'triangle', gain: 0.06, to: 1100 }),
+      squeak: () => { T(1900, t, 0.09, { type: 'triangle', gain: 0.16, to: 2900 }); T(2300, t + 0.13, 0.08, { type: 'triangle', gain: 0.12, to: 3100 }) },
       tick: () => { Z(t, 0.018, { f: 3600, q: 3, gain: 0.5 }); Z(t + 0.5, 0.018, { f: 2700, q: 3, gain: 0.4 }) },
       keyboard: () => { let k = t; const n = 7 + rnd() * 14; for (let i = 0; i < n; i++) { k += 0.06 + rnd() * 0.13; Z(k, 0.03, { f: 1500 + rnd() * 1500, q: 2, gain: 0.6 }); Z(k + 0.045, 0.02, { f: 900, gain: 0.25 }) } },
       sigh: () => { Z(t, 0.9, { f: 700, q: 1.5, gain: 0.2, attack: 0.4, to: 1000 }); Z(t + 1.1, 1.9, { f: 900, q: 1.5, gain: 0.34, attack: 0.25, to: 280 }) },
