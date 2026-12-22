@@ -7,6 +7,7 @@ A 3D maze screen saver for your browser: https://deucebucket.github.io/maze95/
 | Walk, step back | Up / Down or W / S | ▲ ▼ |
 | Turn | Left / Right | ◄ ► |
 | Look (later on) | Mouse | Drag the picture |
+| Read or use something | E | The button that appears |
 | Pause | Esc | Menu |
 
 Settings (in the menu, and from the pause window) covers sound, picture, comfort and controls.
@@ -24,7 +25,11 @@ npm run build
 - `src/sim.js`, `src/maze.js`: game rules, no rendering
 - `src/view.js`, `src/textures.js`, `src/office.js`: graphics, all drawn in code
 - `src/scenes.js`, `src/stage.js`: the staged oddities; each level owns its own pool of 100+
+- `src/props.js`: every object, built from simple shapes
+- `src/story.js`: what is really going on (spoilers)
 - `src/audio.js`: synthesised sound
 - `src/main.js`: menu, input, main loop
+
+The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md) (spoilers).
 
 Pushing to `main` runs the tests and deploys to GitHub Pages.

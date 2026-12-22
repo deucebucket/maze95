@@ -1,0 +1,39 @@
+# Design notes (spoilers)
+
+## Borrowed from the best
+
+| From | What it does well | Here |
+|---|---|---|
+| [P.T.](https://killscreen.com/pt-turns-corner-horror) | You learn a dull hallway by heart, so any change is frightening. It never explains itself. | Levels 1 to 3 are nearly the real screen saver |
+| [Amnesia, SOMA](https://www.gamesradar.com/creators-amnesia-want-fix-what-resident-evil-and-silent-hill-broke) | Reliving the same scene kills tension, and [predictable danger turns to frustration](https://dreadcentral.com/editorials/486106/dont-fear-the-reaper-how-horror-games-can-get-smarter-about-player-death) | Blacking out costs one level, never the same maze twice, and each one tells you more |
+| [The Exit 8](https://automaton-media.com/en/news/20231201-23610/) | One idea anyone can explain, in a short game | Find the shape |
+| [Anatomy](https://bloody-disgusting.com/video-games/3936847/anatomy-game-still-has-teeth/) | Find a tape, play it, dread what comes next. The place itself is the monster. | One page per level |
+| [POOLS](https://www.techradar.com/gaming/pools-is-a-backrooms-style-walking-simulator-with-no-jump-scares-and-no-threats-but-i-was-still-terrified-playing-it) | Your imagination does the work | Look-alikes, footsteps, failing lights |
+
+## The curve
+
+| Level | Feeling | New |
+|---|---|---|
+| 1 to 3 | Nostalgia | Almost nothing |
+| 4 | Something is off | The lights dip. Someone at the end of the hall. |
+| 5, 6 | Unease | You can black out. Hands. A hole in the floor. |
+| 7 | Fear | The lights go and something is there when they return. One look-alike is not. |
+| 8 | Paranoia | It moves when you are not looking |
+| 9 | Panic | Ankle deep, and hunted |
+| 10 | Collapse | All of them |
+
+## Urgency without anger
+
+- There is no timer on screen. Time shows as your pulse, narrowing sight and draining colour.
+- The closer you are to blacking out, the louder the real shape calls.
+- Each blackout puts the next exit nearer and gives you longer.
+- Everything that hurts can be seen first and avoided. Hands only grab someone hugging the wall. Holes are never on the shortest route.
+- Reading stops the clock, and steadies you.
+
+## The mystery
+
+Nothing here is needed to finish. See the top of `src/story.js`.
+
+## Rules for objects
+
+Everything belongs to a 1995 PC or the office around it. A bold outline first, then one drawn detail that says what it is.
