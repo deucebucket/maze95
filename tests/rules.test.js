@@ -194,3 +194,28 @@ test('with a thumbstick every level moves smoothly, in proportion, and can be fi
     assert.ok(sim.done, `loop ${loop}`)
   }
 })
+
+test('the depth meter: starts lower each level, every hit shows, falling sinks and climbing out lifts', () => {
+  let last = -1
+  for (let loop = 0; loop < 10; loop++) {
+    const sim = make(loop, 9)
+    if (loop < 4) { assert.equal(sim.depth, 0); sim.hurt(0.5); assert.equal(sim.depth, 0); continue }
+    assert.ok(sim.depth > last && sim.depth < 0.4, `loop ${loop} starts at ${sim.depth}`)
+    last = sim.depth
+    const events = []
+    sim.emit = (e) => events.push(e)
+    sim.hurt(0.15)
+    assert.ok(sim.depth > last + 0.08 && events.includes('sink'))
+    for (const nerve of [1, 0.6, 0.3, 0.1]) {
+      sim.nerve = nerve
+      const before = sim.depth
+      sim.descend()
+      const down = sim.depth
+      assert.ok(down >= before - 1e-9 && down < 1, `loop ${loop} fell from ${before} to ${down}`)
+      sim.rise()
+      assert.ok(sim.depth < down, 'climbing out')
+    }
+    sim.nerve = 0
+    assert.equal(sim.depth, 1)
+  }
+})

@@ -137,7 +137,7 @@ export class View {
     this.trip = new THREE.ShaderMaterial({ ...TRIP, uniforms: THREE.UniformsUtils.clone(TRIP.uniforms), depthTest: false, depthWrite: false })
     this.echo = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }))
     this.fresh = true
-    this.surge = 0
+    this.surge = this.sunk = 0
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post)
     this.quad.frustumCulled = false
     this.postScene = new THREE.Scene().add(this.quad)
@@ -383,13 +383,16 @@ export class View {
     const { sim, camera } = this, { cfg, player: p, node } = sim, time = sim.time
     shared.uTime.value = time
     this.walk += p.moved * 5.2
-    const mild = this.calm ? 0.2 : 1, gone = Math.min(1.4, 0.6 + time / 100 + this.surge)
+    // The meter is the truth: near the top the halls are almost straight, near the bottom they are not.
+    const to = cfg.nerve ? 1 - sim.nerve : Math.min(1, time / 100)
+    this.sunk += (to - this.sunk) * (1 - Math.exp(-dt * 2))
+    const mild = (this.calm ? 0.2 : 1), gone = Math.min(1.4, 0.4 + this.sunk + this.surge * 0.5), lean = (0.4 + 0.6 * this.sunk) * mild
     shared.uTwist.value = Math.sin(time * 0.29) * cfg.twist * gone * mild
     shared.uBend.value.set(Math.sin(time * 0.23 + 1), Math.cos(time * 0.17) * 0.6).multiplyScalar(cfg.twist * 0.22 * gone * mild)
     const sway = this.calm ? cfg.sway * 0.25 : cfg.sway
     camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(time * 0.9) * 0.006 * sway, p.z)
-    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway + Math.sin(time * 0.37) * cfg.tilt * mild)
-    camera.fov = this.fov + Math.sin(time * 0.53) * cfg.zoom * mild
+    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway + Math.sin(time * 0.37) * cfg.tilt * lean)
+    camera.fov = this.fov + Math.sin(time * 0.53) * cfg.zoom * lean
     camera.updateProjectionMatrix()
 
     this.stage.update(dt, time)
@@ -478,10 +481,10 @@ export class View {
     }
   }
 
-  // How far gone you are: set by the level, deeper the longer you stay, in slow waves.
+  // How far gone the picture is: the level sets the most, your depth how much of it. In slow waves.
   depth() {
     const { cfg, time } = this.sim
-    const d = cfg.trip * (0.55 + 0.45 * Math.min(1, time / 50)) * (0.86 + 0.14 * Math.sin(time * 0.35)) + this.surge * 0.5
+    const d = cfg.trip * (0.35 + 0.65 * this.sunk) * (0.86 + 0.14 * Math.sin(time * 0.35)) + this.surge * 0.35
     return Math.min(1, d) * (this.calm ? 0.25 : 1)
   }
 

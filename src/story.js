@@ -53,7 +53,8 @@ export const THINGS = [
   [{ prop: 'phone', verb: 'Answer', text: 'It is your voice. "Wake up."', does: 'ring' }, { prop: 'clock', verb: 'Check the time', text: '2:14. The second hand is trying.', does: 'calm' }],
 ]
 
-// Blacking out is nearly waking up. This is what gets through, one further along each time.
-export const VOICES = ['"...hey. Hey!"', '"Come on. Come ON."', '"You were nearly back. I saw your eyes."', '"Quit fighting me."', '"I\'m not going anywhere. Again."']
+// At the bottom you go under, and he drags you part of the way back up. This is what gets
+// through, one further along each time.
+export const VOICES = ['"...hey. Hey!"', '"Come on. Come ON."', '"No, no. Not that far down. Come back."', '"Quit fighting me."', '"I\'m not going anywhere. Again."']
 
 export const ENDING = ['"Hey."', '"That\'s it. Hold still."', '"There you are."', '"You were a long way down. Open your eyes."']
