@@ -6,6 +6,12 @@
     <meta name="theme-color" content="#008080" />
     <meta name="description" content="A little 3D maze screen saver for your browser." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23c0c0c0' d='M0 1h16v11H0zM4 13h8v2H4z'/%3E%3Cpath fill='%23a0402c' d='M2 3h12v7H2z'/%3E%3Cpath fill='%23d8cfc0' d='M2 5h12v1H2zM2 8h12v1H2zM6 3h1v2H6zM10 6h1v2h-1zM6 9h1v1H6z'/%3E%3C/svg%3E" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-apple.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="3D Maze" />
     <title>3D Maze</title>
   </head>
   <body>
@@ -13,6 +19,7 @@
       <div id="icons">
         <button class="icon" data-open="props"><i class="ico maze"></i><span>3D Maze</span></button>
         <button class="icon" data-open="about"><i class="ico note"></i><span>Read Me</span></button>
+        <button class="icon" data-setup hidden><i class="ico setup"></i><span>Install</span></button>
         <button class="icon" id="logIcon" hidden><i class="ico im"></i><span>Messages</span></button>
       </div>
 
@@ -87,13 +94,18 @@ Settings can turn most of that down.
 Best with the lights off and headphones on.</pre></div>
       </section>
 
+      <section class="window" id="setup" aria-labelledby="setup-title" hidden>
+        <div class="title-bar"><h2 class="title-bar-text" id="setup-title">3D Maze Setup</h2><div class="title-bar-controls"><button aria-label="Close" data-close="setup"></button></div></div>
+        <div class="window-body"><p>Setup will add 3D Maze to this device. It then opens in its own window and works without a connection.</p><p id="setupHow"></p><div class="buttons"><button class="default" data-close="setup">OK</button></div></div>
+      </section>
+
       <section class="window" id="log" aria-labelledby="log-title" hidden>
         <div class="title-bar"><h2 class="title-bar-text" id="log-title">Messages from ROOM15</h2><div class="title-bar-controls"><button aria-label="Close" data-close="log"></button></div></div>
         <div class="window-body"><dl id="logList"></dl></div>
       </section>
 
       <footer id="taskbar"><button id="start"><i class="flag"><u></u><u></u><u></u><u></u></i>Start</button><button id="task" class="active" data-open="props">Display Properties</button><time id="clock"></time></footer>
-      <div class="window" id="startMenu" hidden><button data-open="props"><i class="ico maze"></i>3D Maze</button><button data-open="about"><i class="ico note"></i>Read Me</button></div>
+      <div class="window" id="startMenu" hidden><button data-open="props"><i class="ico maze"></i>3D Maze</button><button data-open="about"><i class="ico note"></i>Read Me</button><button data-setup hidden><i class="ico setup"></i>Install</button></div>
     </main>
 
     <section id="game" hidden>

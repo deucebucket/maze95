@@ -32,3 +32,7 @@ npm run build
 The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md) (spoilers).
 
 Pushing to `main` runs the tests and deploys to GitHub Pages.
+
+## Install
+
+Open the site and press **Install** on its desktop. It gets its own icon and window, and plays with no connection. On an iPhone or iPad: Share, then Add to Home Screen.

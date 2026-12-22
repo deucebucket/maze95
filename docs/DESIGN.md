@@ -30,6 +30,8 @@
 - Each blackout puts the next exit nearer and gives you longer.
 - Everything that hurts can be seen first and avoided. Hands only grab someone hugging the wall. Holes are never on the shortest route.
 - Messages never stop you or ask for a key press.
+- Nothing is a spring trap. Hands, lights, drips, messages and whatever follows you run on their own dice, rolled per play, and do not wait for you to step on a spot. A hand that goes back in comes out of a different wall. Turning round never repeats a scare.
+- Level 1 is the screen saver and nothing else: no marks, no messages. Level 2 adds ordinary objects. The first thing wrong is on level 3.
 
 ## The mystery
 

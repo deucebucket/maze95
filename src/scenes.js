@@ -4,7 +4,7 @@
 // also gets its own seeded colour, crookedness, depth and writing.
 export { PROPS } from './props.js'
 const X = {
-  1: { props: 'chair desk monitor phone cabinet tower keyboard folder recycle cdrom floppy boombox bigbox', how: 'one pair wallFacing tiny toppled', does: 'still sway', count: 1,
+  1: { props: 'chair desk monitor phone cabinet tower keyboard folder recycle cdrom floppy boombox bigbox printer mouse cards modem vhs speaker pager clock tv lavalamp mug hourglass', how: 'one pair row stack', does: 'still', count: 1,
     words: ['BACK AT 1', 'PLEASE WAIT', 'ROOM 14', 'INSERT DISK 2', 'READ ME', 'THIS WAY'] },
   2: { props: 'chair monitor phone clock printer lavalamp mouse cards modem', how: 'one pair row wallFacing', does: 'turns vanish lit', count: 2,
     words: ['HELLO?', 'BACK AT 2:14', 'ARE YOU SURE?', 'ROOM 14', 'ROOM 14 AGAIN', 'SMILE'] },

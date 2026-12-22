@@ -107,8 +107,7 @@ export class Stage {
     })
     // Arms, or below, the other sort.
     this.hands = sim.hands.map((h) => {
-      const root = new THREE.Group(), [dx, dz] = DIRS[h.dir], half = 0.5 - cfg.inset
-      root.position.set(h.x + 0.5 + dx * half, h.y, h.z + 0.5 + dz * half); root.rotation.y = yawOf(h.dir)
+      const root = new THREE.Group(), half = 0.5 - cfg.inset
       const parts = cfg.deep
         ? Array.from({ length: 11 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.075 * (1 - i / 13), 7, 5), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x2f6a58 : 0x1c4438 })); root.add(m); return m })
         : [0, 1].slice(0, sim.loop >= 7 ? 2 : 1).map((i) => { const m = propMesh('arm'); m.material.color.setHSL(0.06, 0.25, 0.8 - i * 0.12); root.add(m); return m })
@@ -143,7 +142,8 @@ export class Stage {
     for (const { h, root, parts, half } of this.hands) {
       root.visible = h.reach > 0.01
       if (!root.visible) continue
-      const e = 1 - (1 - h.reach) ** 3
+      const e = h.reach * h.reach * (3 - 2 * h.reach), [dx, dz] = DIRS[h.dir]
+      root.position.set(h.x + 0.5 + dx * half, h.y, h.z + 0.5 + dz * half); root.rotation.y = yawOf(h.dir)
       if (sim.cfg.deep) parts.forEach((m, i) => { const s = i / 10; m.position.set(Math.sin(time * 2.2 + i * 0.6 + h.k) * 0.12 * s, Math.cos(time * 1.7 + i * 0.5 + h.k) * 0.14 * s, (half * 0.86 * s) * e - 0.04) })
       else parts.forEach((m, i) => { m.position.set(i * 0.13 - (parts.length - 1) * 0.065, i * -0.13, e * (half * 0.9) - 0.38 - i * 0.05); m.rotation.set(Math.sin(time * 3 + h.k + i) * 0.12, Math.sin(time * 2.3 + h.k + i * 2) * 0.14, Math.sin(time * 1.6 + h.k) * 0.4) })
     }
@@ -162,7 +162,8 @@ export class Stage {
       // The player in the scene's own frame: +z out of the wall, x across it.
       const lz = vx * it.dx + vz * it.dz, lx = -(-vx * -it.dz + -vz * it.dx) * -1
       const near = Math.max(0, Math.min(1, (3 - dist) / 2))
-      if (does === 'vanish' && seen && dist < 1.8) st.gone = (st.gone || 0) + dt
+      st.near ??= 1 + Math.random() * 2.2
+      if (does === 'vanish' && seen && dist < st.near) st.gone = (st.gone || 0) + dt
       if (does === 'approach' && !seen) st.step = Math.min(1, (st.step || 0) + dt * 0.35)
       it.parts.forEach(({ m, spot: s, k, bright }, i) => {
         if (does === 'lit') m.material.color.copy(bright).multiplyScalar(0.72 + 0.28 * Math.sin(time * 2.1 + k) * Math.sin(time * 3.7 + 1))

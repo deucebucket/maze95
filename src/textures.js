@@ -509,6 +509,19 @@ WALLS.deepEye = (ctx) => {
   for (let i = 0; i < 40; i++) line(ctx, i % 2 ? '#8a5a10' : '#f0e878', 2, [64, 64], [64 + Math.cos(i * 0.157) * 52, 64 + Math.sin(i * 0.157) * 34])
   disc(ctx, '#000', 64, 64, 9, 34); disc(ctx, '#fff', 50, 46, 5)
 }
+// Standing water: dark, with an uneven edge and a cold glint. Six shapes.
+export const puddleTexture = (v, tone = 'water') => memo(`puddle:${v}:${tone}`, () => {
+  const [c, ctx] = canvas(64), r = rng(70 + v * 31), a = r() * 6, b = r() * 6, n = 2 + Math.floor(r() * 3), im = ctx.createImageData(64, 64)
+  const [dark, glint] = tone === 'slime' ? [[10, 34, 26], [120, 210, 160]] : [[26, 30, 34], [190, 206, 214]]
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const t = Math.atan2(y - 32, x - 32), d = Math.hypot(x - 32, y - 32) / (23 + Math.sin(t * n + a) * 4 + Math.sin(t * (n + 3) + b) * 2.5), i = (y * 64 + x) * 4
+    if (d > 1) continue
+    const shine = (d > 0.9 && t > -2.6 && t < -0.9) || (d < 0.62 && Math.abs(Math.sin((x + y * 1.6) * 0.16 + a)) < 0.05), q = shine ? glint : dark
+    im.data.set([...q, shine ? 105 : d > 0.9 ? 95 : 150], i)
+  }
+  ctx.putImageData(im, 0, 0)
+  return toTexture(c)
+})
 export const bloodTexture = (tame) => memo(`blood:${tame}`, () => {
   const [c, ctx] = canvas(64), TAU = Math.PI / 32
   plot(ctx, 64, 64, (x, y) => {

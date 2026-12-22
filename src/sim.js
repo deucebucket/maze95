@@ -36,25 +36,32 @@ export class Sim {
     this.fainted = false
     while (!this.arrange(cfg, rng(seed), seen)) seed++
     this.seed = seed
+    // Everything that happens during play is rolled from here, never from where you step.
+    this.roll = rng(seed ^ 0x5eed14)
+    this.phase = this.roll() * 200
     this.time = 0
     this.done = false
     this.pressed = !!cfg.deep
     this.near = null
-    this.mailAt = 9
+    this.mailAt = this.between(6, 15)
     this.still = 0
-    this.dark = { on: false, until: 0, next: cfg.dark ? cfg.dark.every * 0.6 : Infinity, step: 0 }
+    this.dark = { on: false, until: 0, next: cfg.dark ? cfg.dark.every * this.between(0.3, 1.1) : Infinity, step: 0 }
     this.visitor = { on: false, x: 0, z: 0, until: 0 }
     this.lit = 0
     this.prints = []
-    this.nextShift = cfg.shift
-    this.shade = { on: false, x: 0, z: 0, seen: 0, cool: 3 }
-    this.creep = { on: false, x: 0, z: 0, dir: 0, count: 0, yaw: yawOf(this.start.dir) }
+    this.nextShift = cfg.shift * this.between(0.5, 1.5)
+    this.shade = { on: false, x: 0, z: 0, seen: 0, cool: this.between(3, 14), limit: 0.3 }
+    this.creep = { on: false, x: 0, z: 0, dir: 0, count: 0, next: this.between(5, 18) }
     this.spawn()
+    this.hands = Array.from({ length: this.handCount }, () => ({ x: -9, z: -9, dir: 0, y: 0.5, reach: 0, cool: 0, k: 0, out: false }))
+    for (const h of this.hands) { this.moveHand(h); h.wait = this.between(-5, 12) }
   }
+  between(a, b) { return a + this.roll() * (b - a) }
 
   // Build a maze and find somewhere for everything. False if this one has no room.
   arrange(cfg, random, seen) {
     const m = this.maze = new Maze(cfg.maze, random)
+    const about = (n) => (n < 2 ? n : Math.max(1, Math.round(n * (0.6 + random() * 0.8))))
     const any = (list) => list[Math.floor(random() * list.length)]
     const id = (c) => `${c.x},${c.z}`
     // You start in a dead end (or against a wall) with a corridor ahead.
@@ -84,6 +91,7 @@ export class Sim {
     if (cfg.logo && !(this.logo = spread(m.endWalls()))) return false
     this.odd = []
     for (const o of cfg.odd) {
+      if (this.loop > 2 && !cfg.deep && random() < 0.25) continue // not all of it, every time
       const at = o.logo ? this.logo : o.tex ? spread(m.endWalls()) : spread(m.cells())
       if (!at) return false
       this.odd.push({ ...o, cell: { x: at.x, z: at.z }, dir: o.near || o.rat ? undefined : at.dir })
@@ -108,47 +116,53 @@ export class Sim {
     }
     if (!cfg.deep) {
       for (const t of THINGS[this.loop]) shelf(t)
+      const old = THINGS.slice(3, this.loop).flat()
+      if (old.length && random() < 0.5) shelf(old[Math.floor(random() * old.length)])
     }
     // At the end of a long hall, something that might be someone.
     this.lures = []
     const kinds = Object.keys(LURES)
-    for (let i = 0; i < cfg.lures; i++) {
+    for (let i = 0, n = about(cfg.lures); i < n; i++) {
       const w = spread(m.endWalls(3))
       if (!w) break
       const [dx, dz] = DIRS[w.dir]
-      this.lures.push({ prop: kinds.splice(Math.floor(random() * kinds.length), 1)[0], cell: { x: w.x, z: w.z }, dir: w.dir, x: w.x + 0.5 + dx * 0.3, z: w.z + 0.5 + dz * 0.3, real: false, woke: 0, gone: false })
+      this.lures.push({ prop: kinds.splice(Math.floor(random() * kinds.length), 1)[0], cell: { x: w.x, z: w.z }, dir: w.dir, x: w.x + 0.5 + dx * 0.3, z: w.z + 0.5 + dz * 0.3, real: false, woke: 0, gone: false, seen: 0, near: 1.1 + random() * 1.4, dwell: random() * 1.6, back: random() < 0.35 })
     }
-    // You check the near ones first and find they are only things. So it is the last one.
-    if (this.lures.length && random() < cfg.real) this.lures.reduce((a, b) => (dist.get(id(b.cell)) > dist.get(id(a.cell)) ? b : a)).real = true
+    // You check the near ones first and find they are only things. So it is the last one, usually.
+    if (this.lures.length && random() < cfg.real) (random() < 0.35 ? any(this.lures) : this.lures.reduce((a, b) => (dist.get(id(b.cell)) > dist.get(id(a.cell)) ? b : a))).real = true
     // Holes in the floor, never on the shortest way, and always with room to step round.
     this.traps = []
     const route = new Set()
     for (let c = start, d; (d = m.stepToward(c, exit)) >= 0;) { c = { x: c.x + DIRS[d][0], z: c.z + DIRS[d][1] }; route.add(id(c)) }
-    for (let i = 0; i < cfg.traps; i++) {
+    for (let i = 0, n = about(cfg.traps); i < n; i++) {
       const c = take(m.cells().filter((k) => !route.has(id(k)) && dist.get(id(k)) > 3))
       if (c) this.traps.push({ x: c.x + 0.5, z: c.z + 0.5 })
     }
     // Shapes that look right and are not. Only the real one chimes.
     this.fakes = []
-    for (let i = 0; i < cfg.fakes; i++) {
+    for (let i = 0, n = about(cfg.fakes); i < n; i++) {
       const c = take(m.cells().filter((k) => dist.get(id(k)) > 4 && Math.hypot(k.x - exit.x, k.z - exit.z) > 3))
       if (c) this.fakes.push({ x: c.x + 0.5, z: c.z + 0.5, popped: 0 })
     }
     // Eyes open in plain walls.
     this.eyes = []
     const walls = m.cells().flatMap((c) => [0, 1, 2, 3].filter((d) => !m.open(c.x + DIRS[d][0], c.z + DIRS[d][1])).map((dir) => ({ ...c, dir })))
-    for (let i = 0; i < cfg.eyes; i++) {
+    for (let i = 0, n = about(cfg.eyes); i < n; i++) {
       const w = any(walls)
       if (!used.has(id(w)) && !this.eyes.some((e) => e.x === w.x && e.z === w.z)) { used.add(id(w)); this.eyes.push({ ...w, y: 0.25 + random() * 0.5, off: random() * 0.5 - 0.25, size: 0.16 + random() * 0.4, at: random() * 9, k: random() }) }
     }
-    // Arms wait inside plain walls.
-    this.hands = []
-    for (let i = 0; i < cfg.hands * 3 && this.hands.length < cfg.hands; i++) {
-      const w = any(walls)
-      if (used.has(id(w)) || dist.get(id(w)) < 3) continue
-      used.add(id(w))
-      this.hands.push({ x: w.x, z: w.z, dir: w.dir, y: 0.36 + random() * 0.24, reach: 0, cool: 0, k: random() * 6 })
+    // Water comes through the ceiling. Each drip keeps its own time; some have only left a puddle.
+    this.drips = []
+    for (let i = 0, n = about(cfg.drips); i < n; i++) {
+      const c = any(m.cells().filter((k) => dist.get(id(k)) > 1 && !this.traps.some((t) => Math.floor(t.x) === k.x && Math.floor(t.z) === k.z) && !this.drips.some((q) => q.cell.x === k.x && q.cell.z === k.z)))
+      if (!c) break
+      const wide = 0.5 - cfg.inset - 0.2
+      this.drips.push({ cell: c, x: c.x + 0.5 + (random() * 2 - 1) * wide, z: c.z + 0.5 + (random() * 2 - 1) * wide, every: 1.5 + random() ** 2 * 9, next: 1 + random() * 8, last: -9, dry: i > 0 && random() < 0.3, size: 0.22 + random() * 0.4, squash: 0.6 + random() * 0.4, spin: random() * 6.28, v: Math.floor(random() * 6) })
     }
+    // Where hands may come through is decided as they come. See moveHand.
+    this.hands = []
+    this.handCount = about(cfg.hands)
+    this.used = used
     // The button hangs right in front of you, as it always did.
     this.button = { x: start.x + 0.5 + DIRS[start.dir][0] * 1.3, z: start.z + 0.5 + DIRS[start.dir][1] * 1.3 }
     return this.placeScenes(random, seen, used, dist)
@@ -192,7 +206,7 @@ export class Sim {
       cell: { x, z }, dir, move: null, turning: null, queued: 0, v: 0, moved: 0,
     }
     const f = this.cfg?.presence
-    this.follower = { gap: f?.gap ?? 4, trail: [], length: 0, at: 0, x: -9, z: -9, on: false, step: 0, seen: 0, hide: 0, still: 0, bodies: [] }
+    this.follower = { gap: f?.gap ?? 4, trail: [], length: 0, at: 0, x: -9, z: -9, on: false, step: 0, seen: 0, hide: 0, still: 0, bodies: [], limit: 0.5, late: 0.4 }
     this.stepDist = 0
     this.slow = 0
   }
@@ -200,7 +214,7 @@ export class Sim {
   // Rearrange a few walls, only where you cannot see and nothing important stands.
   updateShift() {
     if (this.time < this.nextShift) return
-    this.nextShift = this.time + this.cfg.shift
+    this.nextShift = this.time + this.cfg.shift * this.between(0.5, 1.5)
     const p = this.player, m = this.maze, near = (a, c, r) => Math.hypot(a.x - c.x - 0.5, a.z - c.z - 0.5) < r
     const keep = new Set()
     const pin = (c, dir) => { keep.add(`${c.x},${c.z}`); if (dir !== undefined) keep.add(`${c.x + DIRS[dir][0]},${c.z + DIRS[dir][1]}`) }
@@ -258,7 +272,8 @@ export class Sim {
     this.updateRats(dt)
     this.updateThings()
     this.updateHands(dt)
-    this.updateLures()
+    this.updateLures(dt)
+    this.updateDrips()
     if (this.cfg.dark) this.updateDark(dt)
     if (this.cfg.shade) this.updateShade(dt)
     if (this.cfg.creep) this.updateCreep()
@@ -315,8 +330,8 @@ export class Sim {
     const list = MESSAGES[this.loop], m = list[this.mail]
     if (this.cfg.deep || !m || this.time < this.mailAt) return
     this.mail++
-    this.mailAt = this.time + 14
-    if (m.then === 'dark' && this.cfg.dark) this.dark.next = this.time + 2.2
+    this.mailAt = this.time + this.between(9, 20)
+    if (m.then === 'dark' && this.cfg.dark && this.roll() < 0.6) this.dark.next = this.time + this.between(1.5, 7)
     this.emit('message', { ...m, id: `${this.loop}-${this.mail - 1}` })
   }
 
@@ -350,41 +365,72 @@ export class Sim {
 
   // The lights fail. Something hurries closer. Then they come back.
   updateDark(dt) {
-    const d = this.dark, v = this.visitor, p = this.player, { every, len, show } = this.cfg.dark
+    const d = this.dark, v = this.visitor, p = this.player, { every, show } = this.cfg.dark
     if (v.on && (this.time > v.until || Math.hypot(v.x - p.x, v.z - p.z) < 0.35)) v.on = false
     if (!d.on) {
       if (this.time < d.next) return
+      const len = d.len = this.cfg.dark.len * this.between(0.5, 1.3)
       Object.assign(d, { on: true, until: this.time + len, step: 0.3 })
       this.emit('dark', { len })
       return
     }
     d.step -= dt
-    if (len > 1 && d.step <= 0) {
+    if (d.len > 1 && d.step <= 0) {
       const left = Math.max(0, d.until - this.time), yaw = this.viewYaw
       d.step = 0.16 + left * 0.12
       this.emit('stalk', { x: p.x + Math.sin(yaw) * (0.4 + left), z: p.z + Math.cos(yaw) * (0.4 + left), gap: left })
     }
     if (this.time < d.until) return
     d.on = false
-    d.next = this.time + every * (0.8 + (this.time * 7 % 1) * 0.5)
-    if (!show) return
-    const dir = dirOfYaw(this.viewYaw), run = this.maze.run(p.cell.x, p.cell.z, dir), k = Math.min(run, 1)
-    if (k < 1) return
-    Object.assign(v, { on: true, x: p.cell.x + 0.5 + DIRS[dir][0] * 1.25, z: p.cell.z + 0.5 + DIRS[dir][1] * 1.25, until: this.time + 0.75 })
-    if (run < 2) { v.x -= DIRS[dir][0] * 0.25; v.z -= DIRS[dir][1] * 0.25 }
+    d.next = this.time + every * this.between(0.4, 1.6)
+    if (!show || this.roll() < 0.45) return // usually there is nothing. That is worse.
+    const dir = dirOfYaw(this.viewYaw), run = this.maze.run(p.cell.x, p.cell.z, dir), k = Math.min(run, 1 + Math.floor(this.roll() * 4)) - 1 + 0.25
+    if (run < 1) return
+    Object.assign(v, { on: true, x: p.cell.x + 0.5 + DIRS[dir][0] * (1 + k), z: p.cell.z + 0.5 + DIRS[dir][1] * (1 + k), until: this.time + this.between(0.4, 1.4) })
+    if (run < 2 + k) { v.x -= DIRS[dir][0] * 0.25; v.z -= DIRS[dir][1] * 0.25 }
     this.hurt(0.05)
     this.emit('appear', { x: v.x, z: v.z })
   }
 
-  // They come out as you pass and take hold if you are hugging their wall. Keep to the middle.
+  // Drops fall when they fall, whether or not you are there.
+  updateDrips() {
+    for (const d of this.drips) {
+      if (d.dry || this.time < d.next) continue
+      d.last = this.time
+      d.next = this.time + d.every * this.between(0.5, 1.7)
+      if (this.maze.open(d.cell.x, d.cell.z)) this.emit('drip', d)
+    }
+  }
+
+  // A hand that has gone back in comes out somewhere else: a new wall, a new height, its own
+  // pace. It keeps to your part of the maze, but it does not know where you are looking.
+  moveHand(h) {
+    const m = this.maze, p = this.player, was = h
+    const sites = m.cells().filter((c) => !this.used.has(`${c.x},${c.z}`) && !(c.x === was.x && c.z === was.z) && !this.hands.some((o) => o.x === c.x && o.z === c.z))
+      .flatMap((c) => DIRS.map((_, dir) => ({ ...c, dir })).filter((w) => !m.open(w.x + DIRS[w.dir][0], w.z + DIRS[w.dir][1])))
+    const close = sites.filter((c) => { const d = Math.hypot(c.x + 0.5 - p.x, c.z + 0.5 - p.z); return d > 1.6 && d < 6.5 })
+    const from = close.length ? close : sites, w = from[Math.floor(this.roll() * from.length)]
+    if (w) Object.assign(h, w)
+    Object.assign(h, { y: this.between(0.24, 0.68), k: this.between(0, 6), far: this.between(0.5, 1.15), rate: this.between(0.25, 1.1), hold: this.between(1.5, 9), wait: this.between(2, 16), out: false, reach: 0 })
+  }
+
+  // They take hold only of somebody hugging their wall. Keep to the middle.
   updateHands(dt) {
     const p = this.player, half = 0.5 - this.cfg.inset
     this.slow = Math.max(0, this.slow - dt)
     for (const h of this.hands) {
       const [dx, dz] = DIRS[h.dir], rx = p.x - h.x - 0.5, rz = p.z - h.z - 0.5
-      const along = Math.abs(rx * dz) + Math.abs(rz * dx), close = Math.hypot(rx, rz) < 1.2 && this.maze.sight(p.x, p.z, h.x + 0.5, h.z + 0.5)
-      if (close && h.reach === 0) this.emit('hand', { x: h.x + 0.5 + dx * half, z: h.z + 0.5 + dz * half })
-      h.reach = Math.max(0, Math.min(1, h.reach + dt * (close ? 3 : -1.4)))
+      const along = Math.abs(rx * dz) + Math.abs(rz * dx)
+      if (!h.out && h.reach === 0) {
+        h.wait -= dt
+        if (h.wait > 0) continue
+        if (Math.hypot(rx, rz) < 1.3) { h.wait = this.between(1, 4); continue } // never in your face
+        h.out = true
+        if (Math.hypot(rx, rz) < 4 && this.roll() < 0.5) this.emit('hand', { x: h.x + 0.5 + dx * half, z: h.z + 0.5 + dz * half })
+      }
+      if (h.out && h.reach >= Math.min(1, h.far) && (h.hold -= dt) <= 0) h.out = false
+      h.reach = Math.max(0, Math.min(1, h.far, h.reach + dt * (h.out ? h.rate : -h.rate)))
+      if (!h.out && h.reach === 0) { this.moveHand(h); continue }
       h.cool -= dt
       if (this.free && h.reach > 0.8 && h.cool <= 0 && along < 0.22 && rx * dx + rz * dz > 0.09 && Math.hypot(rx, rz) < 0.6) {
         h.cool = 3
@@ -396,12 +442,15 @@ export class Sim {
   }
 
   // Close up it is a computer, or a chair. Except once.
-  updateLures() {
+  updateLures(dt = 1 / 60) {
     const p = this.player
     for (const l of this.lures) {
       if (!l.real || l.gone) continue
       if (!l.woke) {
-        if (Math.hypot(l.x - p.x, l.z - p.z) > 1.75 || this.facing(l.x, l.z) < 0.8) continue
+        // Sometimes it lets you look. Sometimes it waits until you have turned your back.
+        const d = Math.hypot(l.x - p.x, l.z - p.z), f = this.facing(l.x, l.z)
+        if (d < l.near && f > 0.7) l.seen += dt
+        if (!(l.back ? l.seen > 0.2 && f < 0 && d < 3 : l.seen > l.dwell)) continue
         l.woke = this.time || 0.001
         this.hurt(0.2)
         this.emit('wake', { x: l.x, z: l.z })
@@ -517,7 +566,7 @@ export class Sim {
       this.leadRat(r, near)
       if (r.wait > 0) continue
       const gx = r.goal.x + 0.5 - r.x, gz = r.goal.z + 0.5 - r.z, d = Math.hypot(gx, gz)
-      if (d < 0.05 && !r.leading) { r.goal = r.goal === r.a ? r.b : r.a; r.wait = 1.2 + (this.time * 7 % 2); continue }
+      if (d < 0.05 && !r.leading) { r.goal = r.goal === r.a ? r.b : r.a; r.wait = this.between(0.5, 4); continue }
       const k = Math.min(1, (near < 1.8 ? 2.6 : 1.5) * dt / Math.max(d, 1e-6))
       r.x += gx * k; r.z += gz * k
       r.heading = Math.atan2(gx, gz)
@@ -537,38 +586,38 @@ export class Sim {
       const f = this.facing(s.x, s.z)
       if (f > 0.8) s.seen += dt
       const d = Math.hypot(s.x - p.x, s.z - p.z)
-      if ((f > 0.975 && s.seen > 0.3) || d < 1.6) {
-        s.on = false; s.cool = 7
+      if ((f > 0.975 && s.seen > s.limit) || d < 1.6) {
+        s.on = false; s.cool = this.between(5, 22)
         this.emit('shade')
-      } else if (f < 0 && d > 6) { s.on = false; s.cool = 1 }
+      } else if (f < 0 && d > 6) { s.on = false; s.cool = this.between(1, 8) }
       return
     }
     s.cool -= dt
     if (s.cool > 0) return
-    for (let d = 0; d < 4; d++) {
-      const run = this.maze.run(p.cell.x, p.cell.z, d)
+    for (let i = 0, from = Math.floor(this.roll() * 4); i < 4; i++) {
+      const d = (from + i) % 4, run = this.maze.run(p.cell.x, p.cell.z, d)
       if (run < 3) continue
-      const x = p.cell.x + DIRS[d][0] * run + 0.5, z = p.cell.z + DIRS[d][1] * run + 0.5
+      const k = 3 + Math.floor(this.roll() * (run - 2)), x = p.cell.x + DIRS[d][0] * k + 0.5, z = p.cell.z + DIRS[d][1] * k + 0.5
       if (this.facing(x, z) > 0.85) continue // never pops in while watched
-      Object.assign(s, { on: true, x, z, seen: 0 })
+      Object.assign(s, { on: true, x, z, seen: 0, limit: this.between(0.15, 1.3) })
       return
     }
   }
 
-  // Each quarter turn, a wall closes in behind you. Walk up to it and it was never there.
+  // Now and then a wall closes in behind you. Walk up to it and it was never there.
   updateCreep() {
     const c = this.creep, p = this.player
-    if (Math.abs(wrap(p.yaw - c.yaw)) > Math.PI / 2 - 0.05) {
-      c.yaw = p.yaw
+    if (this.time > c.next) {
+      c.next = this.time + this.between(6, 26)
       c.count++
       const back = (dirOfYaw(p.yaw) + 2) % 4
       const run = this.maze.run(p.cell.x, p.cell.z, back)
-      const k = Math.min(run, Math.max(1, 4 - Math.floor(c.count / 3)))
+      const k = Math.min(run, 1 + Math.floor(this.roll() * Math.max(1, 4 - c.count / 3)))
       c.on = k > 0
       c.dir = back
       c.x = p.cell.x + 0.5 + DIRS[back][0] * (k + 0.45)
       c.z = p.cell.z + 0.5 + DIRS[back][1] * (k + 0.45)
-      if (c.on) this.emit('creep', { near: 1 / k })
+      if (c.on && this.roll() < 0.4) this.emit('creep', { near: 1 / k })
     }
     if (c.on && Math.hypot(c.x - p.x, c.z - p.z) < 1.05) c.on = false
   }
@@ -623,24 +672,25 @@ export class Sim {
       s.gap = s.length - s.at
     } else if (mode === 'stand') {
       if (!seen) { s.gap = Math.max(min, s.gap - dt * 0.3); s.at = Math.max(s.at, s.length - s.gap) }
-      if (s.hide <= 0 && s.bodies.length && dist < 0.5) this.vanish(3.5)
+      if (s.hide <= 0 && s.bodies.length && dist < 0.5) this.vanish(this.between(2.5, 6))
     } else {
       if (moving) s.gap = Math.max(min, s.gap - dt * 0.03)
       s.at = Math.max(s.at, s.length - s.gap)
     }
     if (mode === 'watch') {
       s.seen = seen ? s.seen + dt : 0
-      if (s.seen > 0.35 || (s.hide <= 0 && s.bodies.length && dist < 0.6)) this.vanish(Math.max(min, s.gap - 0.6))
+      if (s.seen > s.limit || (s.hide <= 0 && s.bodies.length && dist < 0.6)) this.vanish(Math.max(min, s.gap - 0.6))
     }
     const at = this.trailAt(s.at)
     s.x = at.x; s.z = at.z
     s.bodies = mode === 'echo' || s.hide > 0 ? [] : Array.from({ length: count }, (_, i) => this.trailAt(s.at - i * 0.75)).filter((b, i) => i === 0 || Math.hypot(b.x - p.x, b.z - p.z) > 0.6)
     if (mode === 'crowd' && dist < 0.6) s.bodies = s.bodies.slice(1)
 
-    // You hear it walk, and always one step too many after you stop.
+    // You hear it walk, and one step too many after you stop.
     s.step += s.at - was
     s.still = moving ? 0 : s.still + dt
-    const extra = s.still > 0.4 && s.still - dt <= 0.4 && s.length > s.gap
+    const extra = s.still > s.late && s.still - dt <= s.late && s.length > s.gap
+    if (extra) s.late = this.between(0.25, 2.2)
     if (s.hide <= 0 && (s.step > 0.5 || extra)) { s.step = 0; this.emit('stalk', { x: s.x, z: s.z, gap: s.gap }) }
 
     if (mode === 'hunt' && (s.gap < 0.45 || Math.hypot(s.x - p.x, s.z - p.z) < 0.4)) {
@@ -650,7 +700,7 @@ export class Sim {
   }
 
   vanish(gap) {
-    Object.assign(this.follower, { hide: 5, seen: 0, gap })
+    Object.assign(this.follower, { hide: this.between(2, 13), limit: this.between(0.15, 1.4), seen: 0, gap })
     this.hurt(0.03)
     this.emit('shade')
   }

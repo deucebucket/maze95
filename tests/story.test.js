@@ -49,10 +49,10 @@ test('messages arrive by themselves, in order, and do not start over after a bla
   for (let loop = 0; loop < 10; loop++) {
     const got = [], sim = make(loop, 3, (e, m) => { if (e === 'message') got.push(m.text) })
     sim.updatePresence = sim.updateStill = () => {}
-    for (let t = 0; t < 10; t += DT) sim.update(DT)
-    assert.equal(got.length, 1, `loop ${loop} first one within ten seconds`)
+    for (let t = 0; t < 15.1; t += DT) sim.update(DT)
+    assert.ok(loop ? got.length >= 1 : !got.length, `loop ${loop} first one within fifteen seconds, none on level 1`)
     sim.retry(4)
-    for (let t = 0; t < 60; t += DT) sim.update(DT)
+    for (let t = 0; t < 90; t += DT) sim.update(DT)
     assert.deepEqual(got, MESSAGES[loop].map((m) => m.text))
   }
   for (const m of MESSAGES.flat()) assert.ok(m.text && m.was && m.at)
@@ -62,8 +62,8 @@ test('holding still on the last level is the other way out, and only once asked'
   for (let loop = 5; loop < 10; loop++) {
     const events = [], sim = make(loop, 6, (e) => events.push(e))
     if (loop < 9) sim.updatePresence = () => {}
-    for (let t = 0; t < 8.5; t += DT) sim.update(DT)
-    assert.ok(!sim.done, 'not before he asks')
+    while (!sim.mail) sim.update(DT)
+    assert.ok(!sim.done && sim.still < 0.1, 'not before he asks')
     for (let t = 0; t < 12; t += DT) sim.update(DT)
     assert.equal(events.includes('woken'), loop === 9, `loop ${loop}`)
   }
@@ -92,6 +92,8 @@ test('holes drop you into the deep maze and its way out brings you back', () => 
 test('hands only take hold of someone hugging their wall', () => {
   for (const loop of [5, 6, 7, 8, 9]) {
     const sim = make(loop, 21), h = sim.hands[0], [dx, dz] = DIRS[h.dir]
+    Object.assign(h, { out: true, far: 1, reach: 1, hold: 99 })
+    sim.hands = [h]
     let grabs = 0
     sim.emit = (e) => { if (e === 'grab') grabs++ }
     const stand = (off) => { Object.assign(sim.player, { x: h.x + 0.5 + dx * off, z: h.z + 0.5 + dz * off }); for (let t = 0; t < 1; t += DT) sim.updateHands(DT) }
@@ -109,10 +111,43 @@ test('look-alikes are harmless until level 7, where one of them is not', () => {
       let woke = 0
       sim.emit = (e) => { if (e === 'wake') woke++ }
       const [dx, dz] = DIRS[l.dir]
-      Object.assign(sim.player, { x: l.cell.x + 0.5 - dx, z: l.cell.z + 0.5 - dz, yaw: yawOf(l.dir), look: 0 })
-      sim.updateLures()
+      Object.assign(sim.player, { x: l.cell.x + 0.5 - dx * 0.5, z: l.cell.z + 0.5 - dz * 0.5, yaw: yawOf(l.dir), look: 0 })
+      for (let t = 0; t < 2; t += DT) sim.updateLures(DT)
+      if (l.back) { assert.equal(woke, 0, 'waits for your back'); sim.player.yaw += Math.PI; sim.updateLures(DT) }
       assert.equal(woke, 1); sim.time += 2; sim.updateLures(); assert.ok(l.gone)
     }
+  }
+})
+
+test('hands come out on their own time, never twice from one place, never in your face', () => {
+  const firsts = new Set()
+  for (const loop of [5, 7, 9]) for (let seed = 0; seed < 8; seed++) {
+    const sim = make(loop, seed * 31), spots = new Map(), times = []
+    // Nobody moves and nobody looks: they come anyway.
+    for (let t = 0; t < 60; t += DT) {
+      const was = sim.hands.map((h) => h.out)
+      sim.updateHands(DT)
+      sim.hands.forEach((h, i) => {
+        if (!h.out || was[i]) return
+        const key = `${h.x},${h.z}`, wall = DIRS[h.dir]
+        assert.ok(sim.maze.open(h.x, h.z) && !sim.maze.open(h.x + wall[0], h.z + wall[1]), 'out of a real wall')
+        assert.ok(Math.hypot(h.x + 0.5 - sim.player.x, h.z + 0.5 - sim.player.z) >= 1.3)
+        assert.notEqual(spots.get(h), key, 'same place twice running')
+        spots.set(h, key); times.push(t)
+      })
+    }
+    assert.ok(times.length >= 3, `loop ${loop} seed ${seed}: ${times.length}`)
+    firsts.add(times.map((t) => t.toFixed(1)).join())
+  }
+  assert.equal(firsts.size, 24, 'every play has its own timing')
+})
+
+test('water drips by itself from the third level on, and never the same twice', () => {
+  const rhythm = (loop, seed) => { const at = [], sim = make(loop, seed, (e) => { if (e === 'drip') at.push(sim.time.toFixed(1)) }); for (let t = 0; t < 40; t += DT) { sim.time += DT; sim.updateDrips() } return at }
+  for (let loop = 0; loop < 9; loop++) {
+    const a = rhythm(loop, 1), b = rhythm(loop, 2)
+    assert.equal(a.length > 0, loop >= 2, `loop ${loop}`)
+    if (loop >= 2) assert.notDeepEqual(a, b)
   }
 })
 
