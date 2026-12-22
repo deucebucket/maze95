@@ -1,0 +1,340 @@
+// Turns Sim state into pictures. Unlit, point-sampled, brightness baked per face.
+import * as THREE from 'three'
+import { DIRS, START, W, yawOf } from './maze.js'
+import { wallTexture, floorTexture, ceilingTexture, signTexture, eyeTextures, sprite } from './textures.js'
+
+const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
+const shared = { uTime: { value: 0 }, uBreathe: { value: 0 } }
+
+function breathing(mat) {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared)
+    s.vertexShader = 'uniform float uTime;uniform float uBreathe;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec4 wp = modelMatrix * vec4(position, 1.);
+      float b = sin(uTime * 1.3 + wp.x * 2.1 + wp.z * 1.7) + .35 * sin(uTime * 7. + wp.y * 9. + wp.x * 5.);
+      transformed.x += b * uBreathe * sin(wp.y * 3.1416);
+      transformed.z += b * uBreathe * sin(wp.y * 3.1416) * .8;`)
+  }
+  return mat
+}
+
+class Quads {
+  constructor() { this.pos = []; this.uv = []; this.col = []; this.idx = [] }
+  // a: origin; u, v: edge vectors; t: [u0, v0, u1, v1]
+  add(a, u, v, t, light, div = 1) {
+    const base = this.pos.length / 3
+    for (let j = 0; j <= div; j++) for (let i = 0; i <= div; i++) {
+      const s = i / div, q = j / div
+      for (let k = 0; k < 3; k++) this.pos.push(a[k] + u[k] * s + v[k] * q)
+      this.uv.push(t[0] + (t[2] - t[0]) * s, t[1] + (t[3] - t[1]) * q)
+      this.col.push(light, light, light)
+    }
+    for (let j = 0; j < div; j++) for (let i = 0; i < div; i++) {
+      const p = base + j * (div + 1) + i, r = p + div + 1
+      this.idx.push(p, p + 1, r + 1, p, r + 1, r)
+    }
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
+    g.setIndex(this.idx)
+    return g
+  }
+}
+
+const POST = {
+  uniforms: { map: { value: null }, uTime: { value: 0 }, uCrt: { value: 1 }, uGlitch: { value: 0 }, uFade: { value: 1 }, uRes: { value: new THREE.Vector2() }, uWhite: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `
+    varying vec2 vUv; uniform sampler2D map; uniform float uTime, uCrt, uGlitch, uFade, uWhite; uniform vec2 uRes;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 c = vUv * 2. - 1.;
+      vec2 uv = (c * (1. + uCrt * .022 * dot(c.yx, c.yx)) * (1. - uCrt * .01)) * .5 + .5;
+      if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+      float tick = floor(uTime * 11.);
+      float band = step(1. - uGlitch * .25, hash(vec2(floor(uv.y * 34.), tick)));
+      uv.x = fract(uv.x + band * (hash(vec2(tick, floor(uv.y * 34.))) - .5) * .22 * uGlitch);
+      float sp = uGlitch * .006;
+      vec3 col = vec3(texture2D(map, uv + vec2(sp, 0.)).r, texture2D(map, uv).g, texture2D(map, uv - vec2(sp, 0.)).b);
+      col = mix(col, vec3(hash(uv * uRes + tick)), uGlitch * .10);
+      float lines = .5 + .5 * sin(uv.y * 480. * 6.28318);
+      col *= mix(1., .86 + .14 * lines, uCrt * smoothstep(500., 900., uRes.y));
+      col *= 1. - uCrt * .16 * dot(c, c) * .5;
+      col = mix(col * uFade, vec3(1.), uWhite);
+      gl_FragColor = vec4(col, 1.);
+      #include <colorspace_fragment>
+    }`,
+}
+
+export class View {
+  constructor(renderer) {
+    this.renderer = renderer
+    this.camera = new THREE.PerspectiveCamera(62, 4 / 3, 0.02, 60)
+    this.camera.rotation.order = 'YXZ'
+    this.target = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType })
+    this.post = new THREE.ShaderMaterial({ ...POST, uniforms: THREE.UniformsUtils.clone(POST.uniforms), depthTest: false, depthWrite: false })
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post)
+    this.quad.frustumCulled = false
+    this.postScene = new THREE.Scene().add(this.quad)
+    this.flat = new THREE.Camera()
+    this.roll = 0
+    this.walk = 0
+    this.calm = false
+  }
+
+  resize(w, h, dpr = 1, samples = 4) {
+    if (this.target.samples !== samples) { this.target.dispose(); this.target.samples = samples }
+    this.renderer.setPixelRatio(dpr)
+    this.renderer.setSize(w, h, false)
+    this.target.setSize(Math.floor(w * dpr), Math.floor(h * dpr))
+    this.post.uniforms.uRes.value.set(w * dpr, h * dpr)
+    this.camera.aspect = w / h
+    this.camera.fov = w / h > 1.5 ? 56 : w / h < 1 ? 74 : 62
+    this.camera.updateProjectionMatrix()
+  }
+
+  dispose() {
+    this.scene?.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose()) })
+  }
+
+  build(sim) {
+    this.dispose()
+    const { cfg, maze } = sim
+    this.sim = sim
+    this.scene = new THREE.Scene()
+    this.scene.background = new THREE.Color(0)
+    if (cfg.fog) this.scene.fog = new THREE.Fog(0x000000, 0.8, cfg.fog)
+    const light = new THREE.DirectionalLight(0xffffff, 2.2)
+    light.position.set(0.5, 1, 0.8)
+    this.scene.add(light, new THREE.AmbientLight(0xffffff, 0.9))
+    this.materials = {}
+    this.groups = {}
+    this.wires = []
+    const faces = new Map(sim.odd.filter((o) => o.tex).map((o) => [`${o.cell.x},${o.cell.z},${o.dir}`, o.tex]))
+    const h = 0.5 - cfg.inset
+    const bucket = (name) => (this.groups[name] ??= new Quads())
+
+    const wallName = (x, z, d) => {
+      const hit = faces.get(`${x},${z},${d}`)
+      if (hit) return hit
+      const n = (x * 31 + z * 17 + d * 7) % 23
+      if (cfg.corrupt && n < 4) return ['static', 'clouds', 'e404', 'wood'][n]
+      if (cfg.pipes && n % 3 === 0) return n % 2 ? 'bsodRed' : 'note'
+      return cfg.wall || 'brick'
+    }
+    // One wall panel: centre x,z facing back along dir, spanning lateral a..b.
+    const panel = (name, cx, cz, dir, depth, a, b, l) => {
+      const [dx, dz] = DIRS[dir], rx = -dz, rz = dx // rx,rz: to the right when facing dir
+      const o = [cx + dx * depth + rx * a, 0, cz + dz * depth + rz * a]
+      const t = cfg.flip && name !== 'mirror' ? [b + 0.5, 1, a + 0.5, 0] : [a + 0.5, 0, b + 0.5, 1]
+      bucket(name).add(o, [rx * (b - a), 0, rz * (b - a)], [0, 1, 0], t, l, 5)
+    }
+    for (const { x, z } of maze.cells()) {
+      const cx = x + 0.5, cz = z + 0.5
+      const tile = cfg.ceiling === 'stained' && (x * 5 + z * 3) % 7 < 2 ? 'stained' : 'ceiling'
+      const up = cfg.flip ? tile : 'floor', down = cfg.flip ? 'floor' : tile
+      bucket(up).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], [0, 0, 1, 1], 0.95, 2)
+      bucket(down).add([x, 1, z], [1, 0, 0], [0, 0, 1], [0, 0, 1, 1], 0.9, 2)
+      DIRS.forEach(([dx, dz], d) => {
+        if (!maze.open(x + dx, z + dz)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d]); return }
+        if (cfg.inset === 0) return
+        for (const s of [1, -1]) { // passage sides between narrowed cells
+          const side = (d + s + 4) % 4
+          panel(cfg.wall || 'brick', cx, cz, side, h, s > 0 ? -0.5 : h, s > 0 ? -h : 0.5, FACE_LIGHT[side])
+        }
+      })
+    }
+    for (const [name, quads] of Object.entries(this.groups)) {
+      const map = name === 'floor' ? floorTexture() : name === 'ceiling' || name === 'stained' ? ceilingTexture(name === 'stained') : wallTexture(name)
+      const mat = breathing(new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide }))
+      mat.color.setScalar(cfg.light)
+      const geo = quads.geometry()
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.name = name
+      this.materials[name] = mat
+      this.scene.add(mesh)
+      if (cfg.wire) {
+        const plain = name === 'brick' || name === 'floor' || name === 'ceiling'
+        if (plain) {
+          mesh.material = new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide })
+          const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: name === 'brick' ? 0x33ff66 : 0x0c6b2a, wireframe: true }))
+          this.wires.push(wire)
+          this.scene.add(wire)
+        }
+      }
+    }
+    this.addProps(sim)
+    shared.uBreathe.value = cfg.breathe
+  }
+
+  // A picture standing in the world.
+  board(map, w, h, opts = {}) {
+    const mat = new THREE.MeshBasicMaterial({ map, transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, ...opts })
+    mat.color.setScalar(this.sim.cfg.light)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat)
+    this.scene.add(m)
+    return m
+  }
+
+  onWall(mesh, x, z, dir, y, gap = 0.03) {
+    const [dx, dz] = DIRS[dir], d = 0.5 - this.sim.cfg.inset - gap
+    mesh.position.set(x + 0.5 + dx * d, y, z + 0.5 + dz * d)
+    mesh.rotation.y = yawOf(dir)
+  }
+
+  addProps(sim) {
+    const { cfg, maze } = sim
+    this.logo = null
+    if (cfg.logo) {
+      const at = maze.place(4, 8, 2)
+      this.logo = this.board(sprite('logo'), 0.74, 0.37)
+      if (cfg.logo === 'logoWide') this.logo.scale.set(1.28, 0.62, 1)
+      if (cfg.flip) this.logo.rotation.z = Math.PI
+      this.onWall(this.logo, at.x, at.z, 2, 0.52, 0.12)
+    }
+    if (!cfg.wire) {
+      const text = cfg.odd.find((o) => o.sign)?.sign || (sim.loop >= 7 ? 'Stay' : 'Start')
+      this.sign = this.board(signTexture(text), 0.52, 0.2)
+      this.onWall(this.sign, START.x, START.z, W, 0.5, 0.04)
+      if (cfg.flip) this.sign.rotation.z = Math.PI
+    }
+    if (cfg.node === 'eye') this.nodeMesh = this.board(eyeTextures()[0], 0.62, 0.62)
+    else {
+      const geo = new THREE.IcosahedronGeometry(0.21, 0), tones = [0xd0d0d8, 0x9aa4c8, 0xb8b8c0, 0x8088a8, 0xe0dcc8]
+      const col = []
+      for (let f = 0; f < 20; f++) { const c = new THREE.Color(tones[f % 5]); for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b) }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+      this.nodeMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }))
+      this.scene.add(this.nodeMesh)
+    }
+    this.rats = sim.rats.flatMap((r) => {
+      const n = r.kind === 'cluster' ? 5 : 1, front = r.kind !== 'scurry'
+      const size = r.kind === 'giant' ? 1.22 : 0.34
+      return Array.from({ length: n }, (_, i) => {
+        const mesh = this.board(sprite(front ? 'ratFront' : 'rat'), front ? size * 0.8 : size, front ? size * 0.8 : size / 2)
+        return { mesh, r, i, size: front ? size * 0.8 : size / 2 }
+      })
+    })
+    this.printMeshes = []
+    this.shadeMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
+    this.stalkMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
+    this.creepMesh = this.board(wallTexture('rust'), 1, 1)
+    this.pipes = cfg.pipes ? new Pipes(this.scene, maze) : null
+  }
+
+  sync(dt) {
+    const { sim, camera } = this, { cfg, player: p, node } = sim, time = sim.time
+    shared.uTime.value = time
+    this.walk += p.moved * 5.2
+    const sway = this.calm ? cfg.sway * 0.25 : cfg.sway
+    camera.position.set(p.x, 0.5 + Math.sin(this.walk * 2) * 0.012 * sway + Math.sin(time * 0.9) * 0.006 * sway, p.z)
+    camera.rotation.set(p.pitch + Math.sin(time * 0.7) * 0.012 * sway, sim.viewYaw + Math.sin(time * 0.43) * 0.02 * sway, this.roll + Math.sin(this.walk) * 0.012 * sway + Math.sin(time * 0.31) * 0.014 * sway)
+
+    const n = this.nodeMesh
+    n.position.set(node.x, 0.5 + Math.sin(time * 1.7) * 0.04, node.z)
+    const face = (m) => { m.rotation.y = Math.atan2(p.x - m.position.x, p.z - m.position.z) }
+    if (cfg.node === 'eye') {
+      face(n)
+      const blink = time % 3.4, f = !node.awake ? 0 : blink < 0.07 ? 2 : blink < 0.16 ? 1 : blink < 0.24 ? 3 : 4
+      n.material.map = eyeTextures()[f]
+    } else {
+      const k = node.awake ? 1 : 0.12
+      n.rotation.x += dt * 1.1 * k; n.rotation.y += dt * 1.6 * k
+      n.material.color.setScalar(node.awake ? 1 : 0.32)
+      n.scale.setScalar(node.awake ? 1 + 0.25 * Math.exp(-(time - node.wokeAt) * 3) : 0.8)
+    }
+    if (this.logo && !cfg.wire) this.logo.position.y = 0.52 + Math.sin(time * 1.1) * 0.03
+
+    for (const { mesh, r, i, size } of this.rats) {
+      mesh.position.set(r.x, size / 2 + 0.005, r.z)
+      if (r.kind === 'cluster') {
+        const a = i * 1.257
+        mesh.position.x += Math.cos(a) * 0.24 + (Math.random() - 0.5) * 0.03
+        mesh.position.z += Math.sin(a) * 0.2 + (Math.random() - 0.5) * 0.03
+        mesh.position.y += Math.random() * 0.02
+      }
+      if (r.kind === 'giant') { mesh.position.y = 0.66 + Math.sin(time * 0.8) * 0.02 }
+      face(mesh)
+      if (r.to) {
+        mesh.visible = true
+        // Mirror the sprite so it always runs nose first.
+        const side = Math.sin(r.heading - mesh.rotation.y)
+        mesh.scale.x = side > 0 ? -1 : 1
+        if (r.wait <= 0) mesh.position.y += Math.abs(Math.sin(time * 22)) * 0.012
+      }
+    }
+    while (this.printMeshes.length < sim.prints.length) {
+      const q = sim.prints[this.printMeshes.length], m = this.board(sprite('print'), 0.11, 0.11)
+      m.rotation.set(-Math.PI / 2, 0, q.heading)
+      m.position.set(q.x, 0.004, q.z)
+      this.printMeshes.push(m)
+    }
+    const s = sim.shade, k = sim.stalker, c = sim.creep
+    this.shadeMesh.visible = s.on
+    this.shadeMesh.position.set(s.x, 0.47, s.z); face(this.shadeMesh)
+    this.stalkMesh.visible = !!cfg.stalker && k.on
+    this.stalkMesh.position.set(k.x + (Math.random() - 0.5) * 0.02, 0.47, k.z); face(this.stalkMesh)
+    this.creepMesh.visible = c.on
+    this.creepMesh.position.set(c.x, 0.5, c.z); this.creepMesh.rotation.y = yawOf(c.dir)
+
+    if (this.materials.static) {
+      const map = this.materials.static.map
+      map.offset.set(Math.floor(Math.random() * 128) / 128, Math.floor(Math.random() * 128) / 128)
+    }
+    if (cfg.wire) {
+      // Wireframe first; then it drops toward black as the pipes take over.
+      const dark = Math.max(0.16, 1 - time / 26), hue = sim.node.awake ? 0 : 0.37
+      this.wires.forEach((w, i) => w.material.color.setHSL(hue, 0.9, (i ? 0.2 : 0.42) * dark))
+      this.pipes.update(dt, time)
+    }
+  }
+
+  render({ glitch = 0, fade = 1, white = 0, crt = 1 } = {}) {
+    const u = this.post.uniforms
+    u.map.value = this.target.texture
+    u.uTime.value = performance.now() / 1000 % 1000
+    u.uGlitch.value = this.calm ? glitch * 0.25 : glitch
+    u.uFade.value = fade; u.uWhite.value = this.calm ? 0 : white; u.uCrt.value = crt
+    this.renderer.setRenderTarget(this.target)
+    this.renderer.render(this.scene, this.camera)
+    this.renderer.setRenderTarget(null)
+    this.renderer.render(this.postScene, this.flat)
+  }
+}
+
+// The other famous screensaver, leaking in through the walls.
+class Pipes {
+  constructor(scene, maze) {
+    this.scene = scene; this.maze = maze; this.heads = []; this.clock = 0; this.count = 0
+    this.tube = new THREE.CylinderGeometry(0.045, 0.045, 0.5, 10)
+    this.ball = new THREE.SphereGeometry(0.07, 10, 8)
+    this.colors = [0xd03030, 0x30b050, 0x3060d8, 0xd8c030, 0xb0b0b8].map((color) => new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0xffffff }))
+  }
+  update(dt, time) {
+    this.clock += dt
+    const max = Math.min(9, 1 + Math.floor(time / 5))
+    if (this.clock < 0.09 || this.count > 900) return
+    this.clock = 0
+    if (this.heads.length < max) {
+      const cells = this.maze.cells(), c = cells[Math.floor(Math.random() * cells.length)]
+      this.heads.push({ p: new THREE.Vector3(c.x + 0.25, 0.25 + Math.random() * 0.6, c.z + 0.25), d: null, mat: this.colors[this.heads.length % 5], n: 0 })
+    }
+    const axes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+    for (const h of this.heads) {
+      const old = h.d
+      if (!h.d || Math.random() < 0.35) h.d = new THREE.Vector3(...axes[Math.floor(Math.random() * 6)])
+      const to = h.p.clone().addScaledVector(h.d, 0.5)
+      if (to.y < 0 || to.y > 1.1 || to.x < 0 || to.x > 10 || to.z < 0 || to.z > 10) { h.d = null; continue }
+      const tube = new THREE.Mesh(this.tube, h.mat)
+      tube.position.copy(h.p).lerp(to, 0.5)
+      tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), h.d)
+      this.scene.add(tube); this.count++
+      if (!old || !old.equals(h.d)) { const b = new THREE.Mesh(this.ball, h.mat); b.position.copy(h.p); this.scene.add(b); this.count++ }
+      h.p = to
+      if (++h.n > 60) { h.n = 0; h.d = null; const c = this.maze.cells()[Math.floor(Math.random() * 40)]; h.p = new THREE.Vector3(c.x + 0.75, 0.4, c.z + 0.75) }
+    }
+  }
+}
