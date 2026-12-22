@@ -11,7 +11,7 @@ button, label, .icon { touch-action: manipulation; }
 .ico.maze { background: linear-gradient(#a0402c, #a0402c) 4px 5px / 24px 16px no-repeat, linear-gradient(#c0c0c0, #c0c0c0) 0 1px / 32px 24px no-repeat, linear-gradient(#808080, #808080) 8px 27px / 16px 4px no-repeat; box-shadow: inset 0 -5px #0000; }
 .ico.note { background: repeating-linear-gradient(#0000 0 3px, #668 3px 4px) 8px 8px / 16px 19px no-repeat, linear-gradient(#fff, #fff) 4px 2px / 24px 28px no-repeat; border-top: 3px solid #48a; }
 #props { position: absolute; width: min(400px, calc(100vw - 16px)); left: 50%; top: calc(50% - 18px); transform: translate(-50%, -50%); }
-@media (min-width: 900px) and (min-height: 700px) { #props, #about, .dialog { zoom: 1.35; } }
+@media (min-width: 900px) and (min-height: 700px) { #props, #about, #room, #page, .dialog { zoom: 1.35; } }
 #props > .window-body > [role='tabpanel'] { min-height: 318px; }
 h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 .title-bar { background: linear-gradient(90deg, #000080, #1084d0); }
@@ -44,7 +44,7 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #stage { position: relative; overflow: hidden; background: #000; touch-action: none; }
 #view { display: block; width: 100%; height: 100%; }
 #message, #caption { position: absolute; left: 0; right: 0; margin: 0; padding: 0 16px; text-align: center; color: #fff; font: bold clamp(14px, calc(var(--u) * 2.3), 26px) 'Courier New', monospace; text-shadow: 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
-#message { bottom: 11%; } #caption { bottom: 5%; font-weight: normal; font-size: clamp(12px, calc(var(--u) * 1.9), 20px); }
+#message, #caption { z-index: 3; } #message { bottom: 11%; } #caption { bottom: 5%; font-weight: normal; font-size: clamp(12px, calc(var(--u) * 1.9), 20px); }
 #message.on, #caption.on { opacity: 1; }
 .dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 270px; z-index: 4; font-size: 11px; }
 .dialog p { margin: 8px 4px 12px; }
@@ -59,6 +59,17 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 #creditsText { flex: 1; overflow: auto; }
 /* Phone: the picture fills the screen and the buttons float over it.
    Turning is under the left thumb, walking under the right. */
+#use { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); z-index: 3; min-height: 34px; padding: 6px 18px; font-size: 14px; }
+#game.touch #use { min-height: 54px; font-size: 16px; bottom: 32%; }
+#page { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); width: min(400px, calc(100% - 20px)); height: max-content; z-index: 4; }
+#page .notepad { min-height: 0; max-height: 62vh; overflow: auto; }
+#page button { min-height: 28px; }
+#room { position: absolute; width: min(300px, calc(100vw - 24px)); left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 3; }
+#roomList { list-style: none; margin: 0; padding: 4px; background: #fff; box-shadow: inset 1px 1px grey, inset -1px -1px #fff; }
+#roomList button { all: unset; box-sizing: border-box; width: 100%; padding: 6px; }
+#roomList button:disabled { color: #999; }
+#roomList button:not(:disabled):hover, #roomList button:focus-visible { background: #000080; color: #fff; }
+.ico.dir { background: linear-gradient(#e0b030, #e0b030) 2px 5px / 12px 5px no-repeat, linear-gradient(#f8d860, #f8d860) 2px 9px / 28px 18px no-repeat; }
 #pad { display: none; --b: 68px; --l: max(10px, env(safe-area-inset-left)); --r: max(10px, env(safe-area-inset-right)); --d: max(22px, env(safe-area-inset-bottom)); }
 #game.big-pad #pad { --b: 86px; }
 #game.touch #pad { display: block; }

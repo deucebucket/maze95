@@ -79,6 +79,23 @@ export class Sound {
       error: () => [392, 494, 587].forEach((f) => T(f, t, 0.5, { type: 'triangle', gain: 0.16 })),
       fake: () => { [660, 520, 415, 311].forEach((f, i) => T(f, t + i * 0.09, 0.5, { type: 'triangle', gain: 0.12, to: f * 0.7 })) },
       ping: () => { T(784, t, 1.3, { type: 'triangle', gain: 0.14 }); T(1176, t + 0.06, 0.9, { gain: 0.05 }) },
+      hand: () => { Z(t, 0.5, { f: 500, q: 1.2, gain: 0.3, attack: 0.12, to: 1300 }); T(150, t, 0.4, { gain: 0.08, to: 240, attack: 0.1 }) },
+      grab: () => { Z(t, 0.18, { type: 'lowpass', f: 700, gain: 0.7 }); T(92, t, 0.35, { gain: 0.4, to: 52 }); Z(t + 0.1, 0.7, { f: 900, q: 2, gain: 0.16, attack: 0.15, to: 500 }) },
+      beat: () => { T(58, t, 0.16, { gain: 0.55, to: 40 }); T(50, t + 0.2, 0.2, { gain: 0.38, to: 36 }) },
+      lightsOut: () => { Z(t, 0.03, { f: 2200, gain: 0.45 }); T(120, t + 0.02, 0.9, { gain: 0.16, to: 45 }) },
+      appear: () => { Z(t, 0.7, { type: 'lowpass', f: 2600, gain: 0.55, to: 200 }); [233, 247, 349, 370].forEach((f) => T(f, t, 1.3, { type: 'triangle', gain: 0.13, to: f * 0.82 })); T(60, t, 0.9, { gain: 0.5, to: 34 }) },
+      wake: () => { Z(t, 0.7, { f: 300, q: 2, gain: 0.3, attack: 0.5, to: 1500 }); [207, 220].forEach((f) => T(f, t, 0.8, { type: 'triangle', gain: 0.1, attack: 0.6, to: f * 1.5 })); Z(t + 0.75, 0.8, { type: 'lowpass', f: 3000, gain: 0.6, to: 150 }); [277, 294, 415].forEach((f) => T(f, t + 0.75, 1, { type: 'triangle', gain: 0.15, to: f * 0.6 })) },
+      fall: () => { T(420, t, 2, { gain: 0.22, to: 38 }); Z(t, 1.9, { f: 1400, to: 90, gain: 0.3, attack: 0.1 }); T(41, t + 1.7, 1.2, { gain: 0.4, to: 33 }) },
+      rise: () => [262, 330, 392, 523].forEach((f, i) => T(f, t + i * 0.12, 0.9, { type: 'triangle', gain: 0.1 })),
+      wade: () => { Z(t, 0.3, { f: 480, q: 0.9, gain: 0.42, attack: 0.05, to: 1100 }); Z(t + 0.16, 0.3, { f: 900, q: 1.2, gain: 0.18, attack: 0.04, to: 350 }) },
+      drip: () => { T(900, t, 0.09, { gain: 0.12, to: 1500 }); T(1300, t + 0.07, 0.1, { gain: 0.05, to: 800 }) },
+      paper: () => { Z(t, 0.12, { f: 2600, q: 0.7, gain: 0.2, attack: 0.03 }); Z(t + 0.13, 0.16, { f: 1900, q: 0.7, gain: 0.16, attack: 0.05 }) },
+      lamp: () => { Z(t, 0.02, { f: 2400, gain: 0.4 }); T(330, t + 0.03, 1, { type: 'triangle', gain: 0.07 }) },
+      gulp: () => { T(180, t, 0.14, { gain: 0.25, to: 320 }); T(170, t + 0.3, 0.14, { gain: 0.25, to: 300 }) },
+      dial: () => { T(350, t, 1.3, { gain: 0.09, attack: 0.02 }); T(440, t, 1.3, { gain: 0.09, attack: 0.02 }) },
+      // Vowels with no throat behind them.
+      whisper: () => { let k = t; for (let i = 0; i < 6; i++) { const len = 0.25 + rnd() * 0.4; Z(k, len, { f: 500 + rnd() * 900, q: 6, gain: 0.4, attack: len * 0.4, to: 400 + rnd() * 900 }); k += len * 0.8 } },
+      groan: () => { T(66, t, 3.2, { gain: 0.34, attack: 1.1, to: 47 }); T(99, t + 0.3, 2.8, { gain: 0.12, attack: 1, to: 69 }) },
       flip: () => { T(300, t, 1.3, { type: 'triangle', gain: 0.12, to: 75 }); Z(t, 1.2, { f: 400, to: 90, gain: 0.12, attack: 0.3 }) },
       step: () => { Z(t, 0.09, { f: 260, q: 0.8, gain: 0.35 }); T(75, t, 0.07, { gain: 0.14 }) },
       stalk: () => { Z(t, 0.1, { type: 'lowpass', f: 320, gain: 0.6 }); T(64, t, 0.12, { gain: 0.35 }) },
@@ -143,7 +160,15 @@ export class Sound {
     if (!this.ctx) return
     const L = sim.loop, spot = () => { const c = sim.maze.cells(); const k = c[Math.floor(Math.random() * c.length)]; return { x: k.x + 0.5, z: k.z + 0.5 } }
     // The real shape rings now and then so you can find it by ear.
-    if (L >= 1) this.every(3.5, 4.5, () => this.play('ping', { at: { x: sim.node.x, z: sim.node.z }, gain: 1.6 }))
+    // It calls louder when you are close to going under.
+    if (L >= 1) this.every(3.5, 4.5, () => this.play('ping', { at: { x: sim.node.x, z: sim.node.z }, gain: 1.6 + (1 - sim.nerve) * 2 }))
+    if (sim.cfg.deep) {
+      this.room(0.16, 0.03)
+      this.every(7, 13, () => this.play('groan', { at: spot(), gain: 1.4 }))
+      this.every(4, 9, () => this.play('whisper', { at: spot(), gain: 0.9, muffle: 1500 }))
+      return
+    }
+    if (sim.cfg.blood) this.every(1.2, 3.5, () => this.play('drip', { at: spot(), gain: 0.9 }))
     if (L >= 2) this.room(0.05 + L * 0.012, L >= 5 ? 0.012 + (L - 5) * 0.005 : 0)
     for (const o of sim.odd) if (o.sound) {
       const at = { x: o.cell.x + 0.5, z: o.cell.z + 0.5 }, [a, b] = { tick: [1, 1], keyboard: [2, 4], mail: [4, 7], phone: [5, 8], alarm: [5, 7] }[o.sound]

@@ -1,8 +1,8 @@
 // Turns Sim state into pictures. Unlit, point-sampled, brightness baked per face.
 import * as THREE from 'three'
 import { DIRS, yawOf, rng } from './maze.js'
-import { Stage } from './stage.js'
-import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
+import { Stage, propMesh } from './stage.js'
+import { VARIETY, wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite, bloodTexture, drippedTexture } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
 const shared = { uTime: { value: 0 }, uBreathe: { value: 0 }, uTwist: { value: 0 }, uBend: { value: new THREE.Vector2() } }
@@ -13,12 +13,14 @@ const shared = { uTime: { value: 0 }, uBreathe: { value: 0 }, uTwist: { value: 0
 function warp(mat, breathe = false) {
   if (mat.userData.warped) return mat
   mat.userData.warped = true
-  const wave = breathe ? `
+  const wave = breathe === 'liquid' ? `
+      vec4 wp = modelMatrix * vec4(position, 1.);
+      transformed.y += (sin(uTime * 1.6 + wp.x * 5.) + sin(uTime * 1.1 + wp.z * 6.3)) * .008;` : breathe ? `
       vec4 wp = modelMatrix * vec4(position, 1.);
       float b = sin(uTime * 1.3 + wp.x * 2.1 + wp.z * 1.7) + .35 * sin(uTime * 7. + wp.y * 9. + wp.x * 5.);
       transformed.x += b * uBreathe * sin(wp.y * 3.1416);
       transformed.z += b * uBreathe * sin(wp.y * 3.1416) * .8;` : ''
-  mat.customProgramCacheKey = () => (breathe ? 'warp-breathe' : 'warp')
+  mat.customProgramCacheKey = () => `warp-${breathe}`
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared)
     s.vertexShader = 'uniform float uTime; uniform float uBreathe; uniform float uTwist; uniform vec2 uBend;\n' + s.vertexShader
@@ -59,10 +61,10 @@ class Quads {
 }
 
 const POST = {
-  uniforms: { map: { value: null }, uTime: { value: 0 }, uCrt: { value: 1 }, uGlitch: { value: 0 }, uFade: { value: 1 }, uRes: { value: new THREE.Vector2() }, uWhite: { value: 0 }, uBright: { value: 1 } },
+  uniforms: { map: { value: null }, uTime: { value: 0 }, uCrt: { value: 1 }, uGlitch: { value: 0 }, uFade: { value: 1 }, uRes: { value: new THREE.Vector2() }, uDread: { value: 0 }, uPulse: { value: 0 }, uWhite: { value: 0 }, uBright: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    varying vec2 vUv; uniform sampler2D map; uniform float uTime, uCrt, uGlitch, uFade, uWhite, uBright; uniform vec2 uRes;
+    varying vec2 vUv; uniform sampler2D map; uniform float uTime, uCrt, uGlitch, uFade, uWhite, uBright, uDread, uPulse; uniform vec2 uRes;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv * 2. - 1.;
@@ -78,6 +80,10 @@ const POST = {
       float lines = .5 + .5 * sin(uv.y * 480. * 6.28318);
       col *= mix(1., .86 + .14 * lines, uCrt * smoothstep(500., 900., uRes.y));
       col *= 1. - uCrt * .16 * dot(c, c) * .5;
+      // Losing your nerve: the edges close in with each beat and the colour drains.
+      float rim = smoothstep(1.35 - uDread * .95 - uPulse * .16, 1.75 - uDread * .75, length(c) + .12 * uDread * sin(atan(c.y, c.x) * 5. + uTime));
+      col = mix(col, vec3(dot(col, vec3(.3, .59, .11))) * vec3(1.05, .93, .9), uDread * .55);
+      col *= 1. - rim * min(1., uDread * 1.6);
       col = mix(col * uFade, vec3(1.), uWhite);
       gl_FragColor = vec4(col, 1.);
       #include <colorspace_fragment>
@@ -87,10 +93,10 @@ const POST = {
 // The trip. Works on the finished picture and on the last one, so what you saw a
 // moment ago keeps flowing outward under what you see now. The middle stays readable.
 const TRIP = {
-  uniforms: { map: { value: null }, prev: { value: null }, uTime: { value: 0 }, uTrip: { value: 0 }, uTrail: { value: 0 }, uFold: { value: 0 }, uAspect: { value: 1 } },
+  uniforms: { map: { value: null }, prev: { value: null }, uTime: { value: 0 }, uTrip: { value: 0 }, uTrail: { value: 0 }, uFold: { value: 0 }, uHue: { value: 1 }, uAspect: { value: 1 } },
   vertexShader: POST.vertexShader,
   fragmentShader: `
-    varying vec2 vUv; uniform sampler2D map, prev; uniform float uTime, uTrip, uTrail, uFold, uAspect;
+    varying vec2 vUv; uniform sampler2D map, prev; uniform float uTime, uTrip, uTrail, uFold, uHue, uAspect;
     vec3 hue(vec3 c, float a){ vec3 k = vec3(.57735); return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1. - cos(a)); }
     void main(){
       vec2 c = vUv - .5; c.x *= uAspect;
@@ -107,16 +113,16 @@ const TRIP = {
       float s = .007 * uTrip * (.3 + r * 2.);
       vec3 col = vec3(texture2D(map, uv + vec2(s, 0.)).r, texture2D(map, uv).g, texture2D(map, uv - vec2(s, 0.)).b);
       float l = dot(col, vec3(.3, .59, .11));
-      col = max(hue(col, uTrip * (sin(uTime * .23) * 2.6 + sin(r * 5. - uTime * .7) * 1.8 * edge + sin(a * 2. + uTime * .4) * .9 * edge + l * 1.2)), 0.);
+      col = max(hue(col, uTrip * uHue * (sin(uTime * .23) * 2.6 + sin(r * 5. - uTime * .7) * 1.8 * edge + sin(a * 2. + uTime * .4) * .9 * edge + l * 1.2)), 0.);
       // Colour gets louder the further gone you are.
       float g = dot(col, vec3(.3, .59, .11));
       col = max(mix(vec3(g), col, 1. + uTrip * 1.3), 0.) * (1. + uTrip * .55);
       vec3 pal = .5 + .5 * cos(6.28318 * (vec3(0., .33, .67) + l * 1.3 + r * .7 - uTime * .07));
-      col = mix(col, pal * pal * (l * 3.4 + .02), smoothstep(.3, 1., uTrip) * .62 * (.35 + .65 * edge));
+      col = mix(col, pal * pal * (l * 3.4 + .02), min(1., uHue) * smoothstep(.3, 1., uTrip) * .62 * (.35 + .65 * edge));
       // Trails
       vec2 pc = (vUv - .5) * (1. - .012 * uTrip);
       float ta = .006 * uTrip * sin(uTime * .31), tc = cos(ta), ts = sin(ta);
-      vec3 old = hue(texture2D(prev, mat2(tc, ts, -ts, tc) * pc + .5).rgb, .05 * uTrip);
+      vec3 old = hue(texture2D(prev, mat2(tc, ts, -ts, tc) * pc + .5).rgb, .05 * uTrip * uHue);
       gl_FragColor = vec4(mix(col, max(old, 0.), uTrail * (.45 + .55 * edge)), 1.);
     }`,
 }
@@ -193,7 +199,7 @@ export class View {
     const wallName = (x, z, d) => {
       const hit = faces.get(`${x},${z},${d}`)
       if (hit) return hit
-      const n = (x * 31 + z * 17 + d * 7) % 23
+      const n = Math.abs(x * 31 + z * 17 + d * 7) % 23 // scenes at the edge have negative places
       if (cfg.corrupt && n < 4) return ['static', 'clouds', 'e404', 'wood'][n]
       if (cfg.pipes && n % 3 === 0) return n % 2 ? 'bsodRed' : 'note'
       return cfg.wall || 'brick'
@@ -205,6 +211,12 @@ export class View {
       const t = cfg.flip && name !== 'mirror' ? [b + 0.5, 1, a + 0.5, 0] : [a + 0.5, 0, b + 0.5, 1]
       bucket(variant(name, cx, cz, dir)).add(o, [rx * (b - a), 0, rz * (b - a)], [0, 1, 0], t, l, 5)
     }
+    // The tide line, a hand above the blood.
+    if (cfg.blood) for (const { x, z } of maze.cells()) DIRS.forEach(([dx, dz], d) => {
+      if (maze.open(x + dx, z + dz)) return
+      const h = 0.5 - cfg.inset - 0.006, rx = -dz, rz = dx, q = (this.tide ??= new Quads()), u = dice(x, z, d)
+      q.add([x + 0.5 + dx * h - rx * h, cfg.blood - 0.03, z + 0.5 + dz * h - rz * h], [rx * h * 2, 0, rz * h * 2], [0, 0.24, 0], [u, 0, u + 1, 1], 1, 4)
+    })
     // Scene niches are extra cells, joined to the maze on one side only.
     const niche = new Set(), links = new Set()
     for (const s of sim.scenes) {
@@ -215,18 +227,20 @@ export class View {
         from = c
       }
     }
+    const hole = niche
     const joined = (x, z, d) => links.has(`${x},${z},${d}`) || (!niche.has(`${x},${z}`) && maze.open(x + DIRS[d][0], z + DIRS[d][1]))
     for (const { x, z } of [...maze.cells(), ...sim.scenes.flatMap((s) => s.cells)]) {
       const h = 0.5 - cfg.inset - (niche.has(`${x},${z}`) ? 0.02 : 0) // never share a plane with the wall behind
       const cx = x + 0.5, cz = z + 0.5
-      const tile = cfg.ceiling === 'stained' && dice(x, z, 5) < 0.2 + sim.loop * 0.03 ? 'stained' : 'ceiling'
+      const tile = cfg.ceiling === 'deep' ? 'deep' : cfg.ceiling === 'stained' && dice(x, z, 5) < 0.2 + sim.loop * 0.03 ? 'stained' : 'ceiling'
       // Turn each stain a different way.
       const spin = Math.floor(dice(x, z, 6) * 4), uv = [[0, 0, 1, 1], [1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0]]
       const up = cfg.flip ? tile : 'floor', down = cfg.flip ? 'floor' : tile
-      bucket(variant(up, x, z, 7)).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], uv[up === 'stained' ? spin : 0], 0.95, 4)
+      bucket(variant(up, x, z, 7)).add([x, 0, z + 1], [1, 0, 0], [0, 0, -1], uv[up === 'stained' ? spin : 0], hole.has(`${x},${z}`) ? 0.5 : 0.95, 4)
       bucket(variant(down, x, z, 8)).add([x, 1, z], [1, 0, 0], [0, 0, 1], uv[down === 'stained' ? spin : 0], 0.9, 4)
       DIRS.forEach((_, d) => {
-        if (!joined(x, z, d)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d]); return }
+        // Niches are dim at the back, so what stands in them stands out.
+        if (!joined(x, z, d)) { panel(wallName(x, z, d), cx, cz, d, h, -h, h, FACE_LIGHT[d] * (niche.has(`${x},${z}`) ? 0.5 : 1)); return }
         if (h === 0.5) return
         if (niche.has(`${x},${z}`)) { // close the hairline step where a niche meets the corridor
           panel(cfg.wall || 'brick', cx, cz, d, 0.5, h, h + 0.02, FACE_LIGHT[d])
@@ -260,9 +274,34 @@ export class View {
       }
     }
     this.scene.add(this.stage.group)
+    if (cfg.blood) this.flood(sim)
     this.addProps(sim, pipes)
     this.scene.traverse((o) => { if (o.material) { warp(o.material); o.frustumCulled = false } })
     shared.uBreathe.value = cfg.breathe
+  }
+
+  // Blood, or dark water if you asked for less of it. It laps, and things float in it.
+  flood(sim) {
+    const { cfg, maze } = sim, q = new Quads()
+    for (const { x, z } of maze.cells()) q.add([x, cfg.blood, z + 1], [1, 0, 0], [0, 0, -1], [x, -z, x + 1, 1 - z], 1, 5)
+    this.blood = new THREE.Mesh(q.geometry(), warp(new THREE.MeshBasicMaterial({ map: bloodTexture(this.tame), side: THREE.DoubleSide }), 'liquid'))
+    const tide = new THREE.Mesh(this.tide.geometry(), new THREE.MeshBasicMaterial({ map: drippedTexture(this.tame), alphaTest: 0.5, side: THREE.DoubleSide }))
+    this.tide = null
+    this.scene.add(this.blood, tide)
+    const random = rng(sim.seed), cells = maze.cells(), kinds = ['floppy', 'memo', 'mug', 'keyboard', 'photo', 'cards', 'mouse', 'cdrom']
+    this.floats = Array.from({ length: 22 }, (_, i) => {
+      const c = cells[Math.floor(random() * cells.length)], m = propMesh(kinds[i % kinds.length]), side = random() < 0.5 ? -1 : 1
+      m.scale.setScalar(0.42)
+      m.position.set(c.x + 0.5 + side * 0.2, cfg.blood, c.z + 0.5 - side * (random() * 0.2))
+      m.rotation.order = 'YXZ'
+      this.scene.add(m)
+      return { m, k: random() * 6, flat: !['mug', 'keyboard', 'mouse'].includes(kinds[i % kinds.length]) }
+    })
+    this.rings = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 18), new THREE.MeshBasicMaterial({ color: this.tame ? 0x90b0b8 : 0xff7060, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.userData.age = 9; this.scene.add(m); return m })
+  }
+  ripple(x, z) {
+    const m = this.sim.cfg.blood && this.rings?.reduce((a, b) => (b.userData.age > a.userData.age ? b : a))
+    if (m) { m.userData.age = 0; m.position.set(x, this.sim.cfg.blood + 0.012, z) }
   }
 
   // A picture standing in the world.
@@ -327,6 +366,10 @@ export class View {
     this.printMeshes = []
     this.shadeMesh = this.board(sprite('shade'), 0.31, 0.93, { fog: false })
     this.bodies = Array.from({ length: cfg.presence?.count || 1 }, () => this.board(sprite('shade'), 0.31, 0.93, { fog: false }))
+    const elder = cfg.presence?.look === 'elder'
+    if (elder) for (const b of this.bodies) { b.geometry.dispose(); b.geometry = new THREE.PlaneGeometry(1, 1); b.material.map = sprite('elder') }
+    this.visitMesh = this.board(sprite(cfg.deep ? 'elder' : 'shade'), 0.4, 1, { fog: false })
+    this.pits = sim.traps.map((t) => { const m = this.board(sprite('pit'), 0.56, 0.56, { fog: false }); m.rotation.x = -Math.PI / 2; m.position.set(t.x, 0.006, t.z); return { m, t } })
     this.creepMesh = this.board(wallTexture('rust'), 1, 1)
     this.pipes = cfg.pipes ? pipes || new Pipes(maze) : null
     if (this.pipes) this.scene.add(this.pipes.group)
@@ -412,6 +455,14 @@ export class View {
       m.position.set(b.x + (Math.random() - 0.5) * 0.015, 0.47, b.z); face(m)
       m.scale.set(1, 1 + Math.sin(time * 0.7 + i) * 0.03, 1)
     })
+    const v = sim.visitor
+    this.visitMesh.visible = v.on
+    this.visitMesh.position.set(v.x + (Math.random() - 0.5) * 0.02, 0.48, v.z); face(this.visitMesh)
+    for (const { m, t } of this.pits) { m.visible = sim.traps.includes(t); m.rotation.z = time * 0.5; m.scale.setScalar(1 + Math.sin(time * 2) * 0.05) }
+    if (cfg.blood) {
+      for (const { m, k, flat } of this.floats) { m.position.y = cfg.blood - (flat ? 0 : 0.05) + Math.sin(time * 1.3 + k) * 0.012; m.rotation.set(flat ? -Math.PI / 2 + Math.sin(time + k) * 0.06 : Math.sin(time + k) * 0.15, k + time * 0.05, Math.cos(time * 0.8 + k) * 0.08) }
+      for (const m of this.rings) { const a = m.userData.age += dt; m.visible = a < 1.1; m.scale.setScalar(0.1 + a * 0.5); m.material.opacity = Math.max(0, 0.5 - a * 0.45) }
+    }
     this.creepMesh.visible = c.on
     this.creepMesh.position.set(c.x, 0.5, c.z); this.creepMesh.rotation.y = yawOf(c.dir)
 
@@ -434,11 +485,12 @@ export class View {
     return Math.min(1, d) * (this.calm ? 0.25 : 1)
   }
 
-  render({ glitch = 0, fade = 1, white = 0, crt = 1, bright = 1 } = {}) {
+  render({ glitch = 0, fade = 1, white = 0, crt = 1, bright = 1, dread = 0, pulse = 0 } = {}) {
     const u = this.post.uniforms
     u.map.value = this.target.texture
     u.uTime.value = performance.now() / 1000 % 1000
     u.uGlitch.value = this.calm ? glitch * 0.25 : glitch
+    u.uDread.value = dread; u.uPulse.value = pulse * (this.calm ? 0.3 : 1)
     u.uFade.value = fade; u.uWhite.value = this.calm ? 0 : white; u.uCrt.value = crt; u.uBright.value = bright
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.scene, this.camera)
@@ -446,7 +498,7 @@ export class View {
     if (deep > 0.01) {
       const t = this.trip.uniforms, [now, before] = this.echo, time = this.sim.time + 40
       t.map.value = this.target.texture; t.prev.value = before.texture
-      t.uTime.value = time; t.uTrip.value = deep; t.uAspect.value = this.camera.aspect
+      t.uTime.value = time; t.uTrip.value = deep; t.uAspect.value = this.camera.aspect; t.uHue.value = this.sim.cfg.hue
       // Trails fade at the same speed whatever the frame rate.
       t.uTrail.value = this.fresh ? 0 : Math.pow(Math.min(0.93, 0.55 + deep * 0.36), Math.max(0.5, this.dt * 60)) * Math.min(1, deep * 2.2)
       t.uFold.value = this.calm ? 0 : Math.max(0, deep - 0.4) * 1.5 * Math.max(0, Math.sin(time * 0.21)) ** 3

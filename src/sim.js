@@ -1,8 +1,10 @@
 // The game itself, with no rendering or audio. The view reads this state;
 // emit() reports the moments that need a sound or a message.
 import { Maze, DIRS, yawOf, dirOfYaw, wrap, rng } from './maze.js'
-import { LOOPS } from './loops.js'
+import { LOOPS, DEEP } from './loops.js'
 import { deal } from './scenes.js'
+import { FILES, THINGS } from './story.js'
+import { LURES } from './props.js'
 
 const TURN_TIME = 0.42
 const LOOK_LIMIT = 0.5
@@ -17,14 +19,27 @@ export class Sim {
   // seed fixes the layout, for tests; otherwise every play is new.
   // seen: ids of scenes from earlier plays, dealt again only when the pool runs dry.
   load(loop, seed = Math.floor(Math.random() * 2 ** 31), seen) {
-    const cfg = LOOPS[loop]
+    this.fails = 0
+    this.nerve = 1
+    this.begin(loop, LOOPS[loop], seed, seen)
+  }
+
+  // Everything that belongs to one maze. DEEP is set up the same way, over the top.
+  begin(loop, cfg, seed, seen) {
     this.loop = loop
     this.cfg = cfg
+    this.above = null
+    this.pending = null
+    this.fainted = false
     while (!this.arrange(cfg, rng(seed), seen)) seed++
     this.seed = seed
     this.time = 0
     this.done = false
-    this.pressed = false
+    this.pressed = !!cfg.deep
+    this.near = null
+    this.dark = { on: false, until: 0, next: cfg.dark ? cfg.dark.every * 0.6 : Infinity, step: 0 }
+    this.visitor = { on: false, x: 0, z: 0, until: 0 }
+    this.lit = 0
     this.prints = []
     this.nextShift = cfg.shift
     this.shade = { on: false, x: 0, z: 0, seen: 0, cool: 3 }
@@ -46,9 +61,10 @@ export class Sim {
     const take = (list) => { const c = any(list.filter((k) => !used.has(id(k)))); if (c) used.add(id(c)); return c }
 
     // The shape: always a long way off, never the same place twice running.
-    const exit = take(m.cells().filter((c) => dist.get(id(c)) >= far * 0.7))
+    // Each time you black out it lets you find it a little sooner.
+    const ease = Math.min(this.fails, 3), exit = take(m.cells().filter((c) => dist.get(id(c)) >= far * (0.7 - ease * 0.15) && (!ease || dist.get(id(c)) <= far * (1 - ease * 0.15))))
     if (!exit) return false
-    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: 24 }
+    this.node = { x: exit.x + 0.5, z: exit.z + 0.5, to: null, stamina: Math.max(0, 24 - this.fails * 8) }
 
     // Things to see go on walls that end a corridor, and not all in one corner.
     const placed = [start]
@@ -76,6 +92,38 @@ export class Sim {
       const back = (w.dir + 2) % 4, len = Math.min(4, m.run(w.x, w.z, back))
       this.rats.push(rat(r.kind, { x: w.x, z: w.z }, { x: w.x + DIRS[back][0] * len, z: w.z + DIRS[back][1] * len }, r))
     }
+    // Something to read, and things to use, on shelves where you will pass them.
+    this.items = []
+    const shelf = (item) => {
+      const w = spread(m.endWalls(1))
+      if (!w) return false
+      const [dx, dz] = DIRS[w.dir], d = 0.5 - cfg.inset - 0.13
+      this.items.push({ ...item, cell: { x: w.x, z: w.z }, dir: w.dir, x: w.x + 0.5 + dx * d, z: w.z + 0.5 + dz * d, used: false })
+      return true
+    }
+    if (!cfg.deep) {
+      if (!shelf({ kind: 'file', id: this.loop, prop: FILES[this.loop].prop, verb: 'Read' })) return false
+      for (const t of THINGS[this.loop]) shelf({ kind: 'thing', ...t })
+    }
+    // At the end of a long hall, something that might be someone.
+    this.lures = []
+    const kinds = Object.keys(LURES)
+    for (let i = 0; i < cfg.lures; i++) {
+      const w = spread(m.endWalls(3))
+      if (!w) break
+      const [dx, dz] = DIRS[w.dir]
+      this.lures.push({ prop: kinds.splice(Math.floor(random() * kinds.length), 1)[0], cell: { x: w.x, z: w.z }, dir: w.dir, x: w.x + 0.5 + dx * 0.3, z: w.z + 0.5 + dz * 0.3, real: false, woke: 0, gone: false })
+    }
+    // You check the near ones first and find they are only things. So it is the last one.
+    if (this.lures.length && random() < cfg.real) this.lures.reduce((a, b) => (dist.get(id(b.cell)) > dist.get(id(a.cell)) ? b : a)).real = true
+    // Holes in the floor, never on the shortest way, and always with room to step round.
+    this.traps = []
+    const route = new Set()
+    for (let c = start, d; (d = m.stepToward(c, exit)) >= 0;) { c = { x: c.x + DIRS[d][0], z: c.z + DIRS[d][1] }; route.add(id(c)) }
+    for (let i = 0; i < cfg.traps; i++) {
+      const c = take(m.cells().filter((k) => !route.has(id(k)) && dist.get(id(k)) > 3))
+      if (c) this.traps.push({ x: c.x + 0.5, z: c.z + 0.5 })
+    }
     // Shapes that look right and are not. Only the real one chimes.
     this.fakes = []
     for (let i = 0; i < cfg.fakes; i++) {
@@ -89,6 +137,14 @@ export class Sim {
       const w = any(walls)
       if (!used.has(id(w)) && !this.eyes.some((e) => e.x === w.x && e.z === w.z)) { used.add(id(w)); this.eyes.push({ ...w, y: 0.25 + random() * 0.5, off: random() * 0.5 - 0.25, size: 0.16 + random() * 0.4, at: random() * 9, k: random() }) }
     }
+    // Arms wait inside plain walls.
+    this.hands = []
+    for (let i = 0; i < cfg.hands * 3 && this.hands.length < cfg.hands; i++) {
+      const w = any(walls)
+      if (used.has(id(w)) || dist.get(id(w)) < 3) continue
+      used.add(id(w))
+      this.hands.push({ x: w.x, z: w.z, dir: w.dir, y: 0.36 + random() * 0.24, reach: 0, cool: 0, k: random() * 6 })
+    }
     // The button hangs right in front of you, as it always did.
     this.button = { x: start.x + 0.5 + DIRS[start.dir][0] * 1.3, z: start.z + 0.5 + DIRS[start.dir][1] * 1.3 }
     return this.placeScenes(random, seen, used, dist)
@@ -96,8 +152,9 @@ export class Sim {
 
   // Scenes sit in niches cut into solid wall: you see in, but never walk in.
   placeScenes(random, seen, used, dist) {
+    if (!this.cfg.scenes) { this.scenes = []; return true }
     const m = this.maze, taken = new Set(), id = (x, z) => `${x},${z}`
-    const busy = new Set([...this.odd.filter((o) => o.dir !== undefined), ...this.eyes, this.logo, { ...this.start, dir: (this.start.dir + 2) % 4 }].filter(Boolean).map((o) => `${o.cell?.x ?? o.x},${o.cell?.z ?? o.z},${o.dir}`))
+    const busy = new Set([...this.odd.filter((o) => o.dir !== undefined), ...this.eyes, ...this.hands, ...this.items, ...this.lures, this.logo, { ...this.start, dir: (this.start.dir + 2) % 4 }].filter(Boolean).map((o) => `${o.cell?.x ?? o.x},${o.cell?.z ?? o.z},${o.dir}`))
     const ends = new Set(m.endWalls(2).map((w) => `${w.x},${w.z},${w.dir}`))
     this.scenes = []
     for (const s of deal(this.loop, random, seen)) {
@@ -133,6 +190,7 @@ export class Sim {
     const f = this.cfg?.presence
     this.follower = { gap: f?.gap ?? 4, trail: [], length: 0, at: 0, x: -9, z: -9, on: false, step: 0, seen: 0, hide: 0, still: 0, bodies: [] }
     this.stepDist = 0
+    this.slow = 0
   }
 
   // Rearrange a few walls, only where you cannot see and nothing important stands.
@@ -146,7 +204,9 @@ export class Sim {
     for (const s of this.scenes) [s.front, ...s.cells].forEach((c) => pin(c))
     if (this.logo) pin(this.logo, this.logo.dir)
     this.odd.forEach((o) => pin(o.cell, o.dir))
-    this.eyes.forEach((e) => pin(e, e.dir))
+    for (const e of [...this.eyes, ...this.hands]) pin(e, e.dir)
+    for (const o of [...this.items, ...this.lures]) pin(o.cell, o.dir)
+    for (const t of this.traps) pin({ x: Math.floor(t.x), z: Math.floor(t.z) })
     for (const r of this.rats) for (let t = 0; t <= 4; t++) pin({ x: Math.round(r.a.x + (r.b.x - r.a.x) * t / 4), z: Math.round(r.a.z + (r.b.z - r.a.z) * t / 4) })
     const ok = (c) => {
       if (keep.has(`${c.x},${c.z}`) || near(p, c, 3) || near(this.node, c, 1.6) || this.fakes.some((f) => near(f, c, 1.2))) return false
@@ -175,7 +235,7 @@ export class Sim {
   }
 
   update(dt) {
-    if (this.done) return
+    if (this.done || this.fainted) return
     this.time += dt
     const p = this.player, bx = p.x, bz = p.z
     if (this.free) this.moveFree(dt)
@@ -185,12 +245,128 @@ export class Sim {
     if (this.stepDist > 0.55) { this.stepDist = 0; this.emit('step') }
     this.updateRats(dt)
     this.updateThings()
+    this.updateHands(dt)
+    this.updateLures()
+    if (this.cfg.dark) this.updateDark(dt)
     if (this.cfg.shade) this.updateShade(dt)
     if (this.cfg.creep) this.updateCreep()
     if (this.cfg.runner) this.updateRunner(dt)
     if (this.cfg.presence) this.updatePresence(dt)
     if (this.cfg.shift) this.updateShift()
     this.updateNode()
+    this.updateNear()
+    this.updateNerve(dt)
+    if (this.pending) { const go = this.pending; this.pending = null; this[go]() }
+  }
+
+  // ---------- Nerve: how close you are to blacking out ----------
+  hurt(by) { if (this.cfg.nerve) this.nerve = Math.max(0, this.nerve - by) }
+  soothe(by) { this.nerve = Math.min(1, this.nerve + by) }
+  updateNerve(dt) {
+    if (!this.cfg.nerve) return
+    this.lit = Math.max(0, this.lit - dt)
+    if (!this.lit) this.nerve -= dt / (this.cfg.nerve * (1 + this.fails * 0.3))
+    if (this.nerve <= 0 && !this.done && !this.pending) { this.nerve = 0; this.fainted = true; this.emit('faint', { fails: this.fails }) }
+  }
+  // Come round at the start of a different maze. It is kinder each time.
+  retry(seed = Math.floor(Math.random() * 2 ** 31), seen) {
+    this.fails++
+    this.nerve = 1
+    this.begin(this.loop, LOOPS[this.loop], seed, seen)
+  }
+
+  // ---------- The other maze ----------
+  descend() {
+    const up = { ...this }
+    this.begin(this.loop, DEEP, Math.floor((up.seed * 31 + up.time * 1000) % 2 ** 31))
+    this.nerve = Math.max(up.nerve, 0.6)
+    this.above = up
+    this.emit('fall')
+  }
+  rise() {
+    const { nerve, above } = this
+    Object.assign(this, above)
+    this.nerve = Math.min(1, nerve + 0.3)
+    this.pending = null
+    this.emit('rise')
+  }
+
+  // ---------- Things to read and use ----------
+  updateNear() {
+    const p = this.player
+    this.near = this.items.find((o) => !o.used && Math.hypot(o.x - p.x, o.z - p.z) < 1.1 && this.facing(o.x, o.z) > (this.free ? 0.6 : 0.1)) || null
+  }
+  use() {
+    const o = this.near
+    if (!o || this.done || this.fainted) return null
+    o.used = true
+    this.near = null
+    if (o.kind === 'file' || o.does === 'calm') this.soothe(0.25)
+    if (o.does === 'light') { this.soothe(0.35); this.lit = 20; if (this.cfg.dark) this.dark.next = this.time + this.cfg.dark.every * 1.5 }
+    if (o.does === 'dark' && this.cfg.dark) this.dark.next = this.time + 0.6
+    this.emit('use', o)
+    return o
+  }
+
+  // The lights fail. Something hurries closer. Then they come back.
+  updateDark(dt) {
+    const d = this.dark, v = this.visitor, p = this.player, { every, len, show } = this.cfg.dark
+    if (v.on && (this.time > v.until || Math.hypot(v.x - p.x, v.z - p.z) < 0.35)) v.on = false
+    if (!d.on) {
+      if (this.time < d.next) return
+      Object.assign(d, { on: true, until: this.time + len, step: 0.3 })
+      this.emit('dark', { len })
+      return
+    }
+    d.step -= dt
+    if (len > 1 && d.step <= 0) {
+      const left = Math.max(0, d.until - this.time), yaw = this.viewYaw
+      d.step = 0.16 + left * 0.12
+      this.emit('stalk', { x: p.x + Math.sin(yaw) * (0.4 + left), z: p.z + Math.cos(yaw) * (0.4 + left), gap: left })
+    }
+    if (this.time < d.until) return
+    d.on = false
+    d.next = this.time + every * (0.8 + (this.time * 7 % 1) * 0.5)
+    if (!show) return
+    const dir = dirOfYaw(this.viewYaw), run = this.maze.run(p.cell.x, p.cell.z, dir), k = Math.min(run, 1)
+    if (k < 1) return
+    Object.assign(v, { on: true, x: p.cell.x + 0.5 + DIRS[dir][0] * 1.25, z: p.cell.z + 0.5 + DIRS[dir][1] * 1.25, until: this.time + 0.75 })
+    if (run < 2) { v.x -= DIRS[dir][0] * 0.25; v.z -= DIRS[dir][1] * 0.25 }
+    this.hurt(0.05)
+    this.emit('appear', { x: v.x, z: v.z })
+  }
+
+  // They come out as you pass and take hold if you are hugging their wall. Keep to the middle.
+  updateHands(dt) {
+    const p = this.player, half = 0.5 - this.cfg.inset
+    this.slow = Math.max(0, this.slow - dt)
+    for (const h of this.hands) {
+      const [dx, dz] = DIRS[h.dir], rx = p.x - h.x - 0.5, rz = p.z - h.z - 0.5
+      const along = Math.abs(rx * dz) + Math.abs(rz * dx), close = Math.hypot(rx, rz) < 1.2 && this.maze.sight(p.x, p.z, h.x + 0.5, h.z + 0.5)
+      if (close && h.reach === 0) this.emit('hand', { x: h.x + 0.5 + dx * half, z: h.z + 0.5 + dz * half })
+      h.reach = Math.max(0, Math.min(1, h.reach + dt * (close ? 3 : -1.4)))
+      h.cool -= dt
+      if (this.free && h.reach > 0.8 && h.cool <= 0 && along < 0.22 && rx * dx + rz * dz > 0.09 && Math.hypot(rx, rz) < 0.6) {
+        h.cool = 3
+        this.slow = 0.8
+        this.hurt(0.08)
+        this.emit('grab')
+      }
+    }
+  }
+
+  // Close up it is a computer, or a chair. Except once.
+  updateLures() {
+    const p = this.player
+    for (const l of this.lures) {
+      if (!l.real || l.gone) continue
+      if (!l.woke) {
+        if (Math.hypot(l.x - p.x, l.z - p.z) > 1.75 || this.facing(l.x, l.z) < 0.8) continue
+        l.woke = this.time || 0.001
+        this.hurt(0.15)
+        this.emit('wake', { x: l.x, z: l.z })
+      } else if (this.time - l.woke > 1.5) { l.gone = true; this.emit('gone') }
+    }
   }
 
   moveRigid(dt) {
@@ -245,12 +421,14 @@ export class Sim {
     const p = this.player, { fwd, strafe, turn } = this.input
     p.yaw -= turn * dt * 2.3
     const len = Math.max(1, Math.hypot(fwd, strafe))
-    p.v += ((fwd || strafe ? this.cfg.speed : 0) - p.v) * Math.min(1, dt * 9)
+    p.v += ((fwd || strafe ? this.cfg.speed * (this.slow > 0 ? 0.45 : 1) : 0) - p.v) * Math.min(1, dt * 9)
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), k = p.v * dt / len
     const nx = p.x + (-sin * fwd + cos * strafe) * k
     const nz = p.z + (-cos * fwd - sin * strafe) * k
-    if (this.maze.canStand(nx, p.z, this.cfg.inset)) p.x = nx
-    if (this.maze.canStand(p.x, nz, this.cfg.inset)) p.z = nz
+    // Look-alikes are solid.
+    const clear = (x, z) => this.maze.canStand(x, z, this.cfg.inset) && !this.lures.some((l) => !l.gone && Math.hypot(l.x - x, l.z - z) < 0.22 && Math.hypot(l.x - x, l.z - z) < Math.hypot(l.x - p.x, l.z - p.z))
+    if (clear(nx, p.z)) p.x = nx
+    if (clear(p.x, nz)) p.z = nz
     p.cell = { x: Math.floor(p.x), z: Math.floor(p.z) }
     p.dir = dirOfYaw(p.yaw)
   }
@@ -267,7 +445,9 @@ export class Sim {
   updateThings() {
     const p = this.player
     if (!this.pressed && Math.hypot(this.button.x - p.x, this.button.z - p.z) < 0.5) { this.pressed = true; this.emit('press') }
-    for (const f of this.fakes) if (!f.popped && Math.hypot(f.x - p.x, f.z - p.z) < 0.45) { f.popped = this.time; this.emit('fake', { x: f.x, z: f.z }) }
+    for (const f of this.fakes) if (!f.popped && Math.hypot(f.x - p.x, f.z - p.z) < 0.45) { f.popped = this.time; this.hurt(0.08); this.emit('fake', { x: f.x, z: f.z }) }
+    const hole = this.traps.findIndex((t) => Math.hypot(t.x - p.x, t.z - p.z) < 0.2)
+    if (hole >= 0) { this.traps.splice(hole, 1); this.pending = 'descend' }
   }
 
   // Get near a loose rat and it stops patrolling and leads you to the shape, waiting if you fall behind.
@@ -384,7 +564,7 @@ export class Sim {
   }
 
   updatePresence(dt) {
-    const s = this.follower, p = this.player, { mode, min = 0, count = 1 } = this.cfg.presence
+    const s = this.follower, p = this.player, { mode, min = 0, count = 1, pace = 0.93, idle = 0.5 } = this.cfg.presence
     if (!s.trail.length || p.moved > 0) {
       s.length += p.moved
       s.trail.push({ x: p.x, z: p.z, at: s.length })
@@ -399,7 +579,7 @@ export class Sim {
     const dist = Math.hypot(s.x - p.x, s.z - p.z), seen = s.hide <= 0 && s.bodies.length > 0 && dist < 8 && this.facing(s.x, s.z) > 0.72
     s.hide -= dt
     if (mode === 'hunt') {
-      s.at = Math.min(s.length, s.at + (moving ? this.cfg.speed * 0.93 : 0.5) * dt)
+      s.at = Math.min(s.length, s.at + (moving ? this.cfg.speed * pace : idle) * dt)
       s.gap = s.length - s.at
     } else if (mode === 'stand') {
       if (!seen) { s.gap = Math.max(min, s.gap - dt * 0.3); s.at = Math.max(s.at, s.length - s.gap) }
@@ -425,8 +605,7 @@ export class Sim {
 
     if (mode === 'hunt' && (s.gap < 0.45 || Math.hypot(s.x - p.x, s.z - p.z) < 0.4)) {
       this.emit('caught')
-      this.spawn()
-      this.node.stamina = Math.max(0, this.node.stamina - 8) // mercy: the shape tires sooner each time
+      this.nerve = 0
     }
   }
 
@@ -438,6 +617,7 @@ export class Sim {
   updateNode() {
     const n = this.node, p = this.player
     if (Math.hypot(n.x - p.x, n.z - p.z) < 0.42) {
+      if (this.above) { this.pending = 'rise'; return }
       this.done = true
       this.emit('complete', { loop: this.loop })
     }

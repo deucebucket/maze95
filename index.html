@@ -13,6 +13,7 @@
       <div id="icons">
         <button class="icon" data-open="props"><i class="ico maze"></i><span>3D Maze</span></button>
         <button class="icon" data-open="about"><i class="ico note"></i><span>Read Me</span></button>
+        <button class="icon" data-open="room" id="roomIcon" hidden><i class="ico dir"></i><span>Room 14</span></button>
       </div>
 
       <section class="window" id="props" aria-labelledby="props-title">
@@ -46,6 +47,7 @@
                 <div class="row"><label for="bright">Brightness:</label><input id="bright" type="range" min="70" max="160" /></div>
                 <div class="row"><input type="checkbox" id="crt" /><label for="crt">Monitor curve and scan lines</label></div>
                 <div class="row"><input type="checkbox" id="calm" /><label for="calm">Reduce flashing and motion</label></div>
+                <div class="row"><input type="checkbox" id="tame" /><label for="tame">Dark water instead of blood</label></div>
               </fieldset>
               <fieldset><legend>Controls</legend>
                 <div class="row"><label for="sens">Look speed:</label><input id="sens" type="range" min="20" max="200" /></div>
@@ -68,11 +70,21 @@ Find the floating shape at the end of the maze.
 Up / W      Walk
 Down / S    Step back
 Left, Right Turn
+E           Read or use something
 Esc         Pause
 
 On a phone, use the buttons on the screen.
 The rat knows the way. Only the real shape chimes.
+Keep to the middle of the hall. Watch the floor.
+
+Horror. Flashing images, sudden sounds, blood.
+Settings can turn most of that down.
 Best with the lights off and headphones on.</pre></div>
+      </section>
+
+      <section class="window" id="room" aria-labelledby="room-title" hidden>
+        <div class="title-bar"><h2 class="title-bar-text" id="room-title">C:\ROOM14</h2><div class="title-bar-controls"><button aria-label="Close" data-close="room"></button></div></div>
+        <div class="window-body"><ul id="roomList"></ul></div>
       </section>
 
       <footer id="taskbar"><button id="start"><i class="flag"><u></u><u></u><u></u><u></u></i>Start</button><button id="task" class="active" data-open="props">Display Properties</button><time id="clock"></time></footer>
@@ -85,7 +97,12 @@ Best with the lights off and headphones on.</pre></div>
         <p id="message" role="status"></p>
         <p id="caption" aria-live="polite"></p>
         <i id="hourglass" hidden></i>
+        <button id="use" hidden></button>
         <div id="lids" hidden><i></i><i></i></div>
+        <div class="window" id="page" role="dialog" aria-labelledby="page-title" hidden>
+          <div class="title-bar"><h2 class="title-bar-text" id="page-title"></h2><div class="title-bar-controls"><button aria-label="Close" id="pageClose"></button></div></div>
+          <div class="window-body"><pre class="notepad" id="pageText"></pre><div class="buttons"><button id="pageOk" class="default">Put it down</button></div></div>
+        </div>
         <div class="window dialog" id="pause" role="dialog" aria-labelledby="pause-title" hidden>
           <div class="title-bar"><h2 class="title-bar-text" id="pause-title">3D Maze</h2></div>
           <div class="window-body"><p>The screen saver is paused.</p><div class="buttons"><button id="resume" class="default">Resume</button><button id="pauseSettings">Settings...</button><button id="quit">Exit</button></div></div>

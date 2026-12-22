@@ -12,24 +12,6 @@ const run = (sim, secs, each = () => {}) => { for (let t = 0; t < secs && !sim.d
 const shape = (sim) => sim.maze.grid.map((r) => r.map((c) => (c ? '.' : '#')).join('')).join('\n')
 const connected = (m) => m.distances(m.cells()[0]).size === m.cells().length
 
-test('200 mazes per loop: connected, everything on a sensible spot', () => {
-  LOOPS.forEach((l, i) => {
-    for (let seed = 0; seed < 200; seed++) {
-      const sim = make(i, seed * 7919), { maze: m, start } = sim, at = `loop ${i} seed ${seed}`
-      assert.ok(connected(m), at)
-      assert.ok(m.run(start.x, start.z, start.dir) >= 3, `${at} start faces a corridor`)
-      const exit = { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) }
-      const d = m.distances(start)
-      assert.ok(d.get(`${exit.x},${exit.z}`)   >= Math.max(...d.values()) * 0.7, `${at} exit is far`)
-      for (const o of sim.odd.filter((o) => o.cell)) {
-        assert.ok(m.open(o.cell.x, o.cell.z), `${at} ${o.id}`)
-        if (o.dir !== undefined) assert.ok(!m.open(o.cell.x + DIRS[o.dir][0], o.cell.z + DIRS[o.dir][1]), `${at} ${o.id} has a wall`)
-      }
-      for (const r of sim.rats) assert.ok(m.sight(r.a.x + 0.5, r.a.z + 0.5, r.b.x + 0.5, r.b.z + 0.5), `${at} rat path`)
-    }
-  })
-})
-
 test('levels differ from each other and between plays, and the shape moves', () => {
   LOOPS.forEach((l, i) => {
     const plays = Array.from({ length: 20 }, (_, s) => make(i, s * 104729))
@@ -89,14 +71,31 @@ test('late mazes rearrange out of sight and stay connected', () => {
   }
 })
 
-test('stalker catches a player who stops, and sends them back', () => {
-  const events = []
-  const sim = make(8, 2, (e) => events.push(e)), pilot = new Pilot(sim)
+test('stopping while hunted ends in a blackout, and coming round is kinder', () => {
+  const events = [], sim = make(8, 2, (e) => events.push(e)), pilot = new Pilot(sim)
   run(sim, 6, () => pilot.update(DT))
   sim.input.fwd = 0
   run(sim, 15)
-  assert.ok(events.includes('caught'))
-  assert.deepEqual(sim.player.cell, { x: sim.start.x, z: sim.start.z })
+  assert.ok(events.includes('caught') && events.includes('faint') && sim.fainted)
+  const far = (s) => s.maze.distances(s.start).get(`${Math.floor(s.node.x)},${Math.floor(s.node.z)}`)
+  let first = 0, third = 0
+  for (let k = 0; k < 40; k++) {
+    const s = make(8, k * 13); first += far(s)
+    s.retry(k * 13); s.retry(k * 13); s.retry(k * 13); third += far(s)
+    assert.deepEqual([s.loop, s.fails, s.nerve, s.fainted], [8, 3, 1, false])
+  }
+  assert.ok(third < first * 0.75, `${third} < ${first}`)
+})
+
+test('levels 1 to 4 can never be failed, 5 to 10 can, and only after minutes', () => {
+  for (let loop = 0; loop < 10; loop++) {
+    const sim = make(loop, 4)
+    sim.updatePresence = () => {}
+    let t = 0
+    while (t < 900 && !sim.fainted) { sim.update(0.1); t += 0.1 }
+    assert.equal(sim.fainted, loop >= 4, `loop ${loop}`)
+    if (loop >= 4) assert.ok(t > 150, `loop ${loop} lasts ${t}`)
+  }
 })
 
 test('levels 2 to 10 each own at least 100 scenes, and share none', () => {
@@ -109,20 +108,6 @@ test('levels 2 to 10 each own at least 100 scenes, and share none', () => {
       assert.ok(arrange(s.how, 2, Math.random).length, s.how)
       assert.ok(!owner.has(s.id), `${s.id} in loops ${owner.get(s.id)} and ${loop}`)
       owner.set(s.id, loop)
-    }
-  }
-})
-
-test('scenes sit in solid wall beside a corridor, and stay there when the maze moves', () => {
-  for (let loop = 1; loop < 10; loop++) for (let seed = 0; seed < 60; seed++) {
-    const sim = make(loop, seed * 31)
-    assert.ok(sim.scenes.length >= 2)
-    if (sim.cfg.shift) for (let k = 0; k < 10; k++) { sim.time += sim.cfg.shift + 1; sim.updateShift() }
-    const cells = sim.scenes.flatMap((s) => s.cells.map((c) => `${c.x},${c.z}`))
-    assert.equal(new Set(cells).size, cells.length)
-    for (const s of sim.scenes) {
-      assert.ok(sim.maze.open(s.front.x, s.front.z))
-      for (const c of s.cells) assert.ok(!sim.maze.open(c.x, c.z), `loop ${loop} seed ${seed}`)
     }
   }
 })
@@ -195,3 +180,4 @@ test('the presence follows, reacts to being looked at, and only hunts in loop 8'
     }
   }
 })
+

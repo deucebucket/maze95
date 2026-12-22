@@ -21,7 +21,9 @@ export class Pilot {
   }
 
   update(dt) {
-    const { sim } = this, p = sim.player
+    const { sim } = this
+    if (sim.fainted) sim.retry(sim.seed + 1)
+    const p = sim.player
     sim.input.fwd = 0
     const t = this.target()
     const cell = !sim.free && p.move ? p.move.to : p.cell
