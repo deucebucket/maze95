@@ -39,7 +39,6 @@
                 <div class="row"><input type="radio" name="aspect" id="a43" value="4:3" /><label for="a43">Standard (4:3)</label></div>
                 <div class="row"><input type="radio" name="aspect" id="awide" value="wide" /><label for="awide">Full screen</label></div>
                 <div class="row"><input type="checkbox" id="crt" /><label for="crt">Monitor curve and scan lines</label></div>
-                <div class="row"><input type="checkbox" id="map" /><label for="map">Overlay map</label></div>
               </fieldset>
               <fieldset><legend>Comfort</legend>
                 <div class="row"><input type="checkbox" id="calm" /><label for="calm">Reduce flashing and motion</label></div>
@@ -64,10 +63,10 @@ Find the floating shape at the end of the maze.
 Up / W      Walk
 Down / S    Step back
 Left, Right Turn
-M           Overlay map
 Esc         Pause
 
 On a phone, use the buttons under the picture.
+The rat knows the way. The sign knows if it is open.
 Best with the lights off and headphones on.</pre></div>
       </section>
 
@@ -78,7 +77,6 @@ Best with the lights off and headphones on.</pre></div>
     <section id="game" hidden>
       <div id="stage">
         <canvas id="view"></canvas>
-        <canvas id="overlay" aria-hidden="true"></canvas>
         <p id="message" role="status"></p>
         <p id="caption" aria-live="polite"></p>
         <i id="hourglass" hidden></i>
@@ -96,7 +94,7 @@ Best with the lights off and headphones on.</pre></div>
           <div class="window-body"><pre class="notepad" id="creditsText" tabindex="0"></pre></div>
         </div>
       </div>
-      <div id="pad" aria-label="Controls"><button data-pad="left" aria-label="Turn left">◄</button><button data-pad="up" aria-label="Walk">▲</button><button data-pad="right" aria-label="Turn right">►</button><button data-pad="pause" aria-label="Pause">Menu</button><button data-pad="down" aria-label="Step back">▼</button><button data-pad="map" aria-label="Map">Map</button></div>
+      <div id="pad" aria-label="Controls"><button data-pad="left" aria-label="Turn left">◄</button><button data-pad="up" aria-label="Walk">▲</button><button data-pad="right" aria-label="Turn right">►</button><button data-pad="pause" aria-label="Pause">Menu</button><button data-pad="down" aria-label="Step back">▼</button></div>
     </section>
     <script type="module" src="/src/main.js"></script>
   </body>

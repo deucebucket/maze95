@@ -1,7 +1,7 @@
 // Turns Sim state into pictures. Unlit, point-sampled, brightness baked per face.
 import * as THREE from 'three'
 import { DIRS, START, W, yawOf } from './maze.js'
-import { wallTexture, floorTexture, ceilingTexture, signTexture, eyeTextures, sprite } from './textures.js'
+import { wallTexture, floorTexture, ceilingTexture, signTexture, logoTexture, eyeTextures, sprite } from './textures.js'
 
 const FACE_LIGHT = [0.8, 1, 0.8, 1] // N, E, S, W: axis shading, as in the original
 const shared = { uTime: { value: 0 }, uBreathe: { value: 0 } }
@@ -190,7 +190,7 @@ export class View {
     this.logo = null
     if (cfg.logo) {
       const at = maze.place(4, 8, 2)
-      this.logo = this.board(sprite('logo'), 0.74, 0.37)
+      this.logo = this.board(logoTexture('OpenGL'), 0.74, 0.37)
       if (cfg.logo === 'logoWide') this.logo.scale.set(1.28, 0.62, 1)
       if (cfg.flip) this.logo.rotation.z = Math.PI
       this.onWall(this.logo, at.x, at.z, 2, 0.52, 0.12)
@@ -246,6 +246,7 @@ export class View {
       n.material.color.setScalar(node.awake ? 1 : 0.32)
       n.scale.setScalar(node.awake ? 1 + 0.25 * Math.exp(-(time - node.wokeAt) * 3) : 0.8)
     }
+    if (this.logo) this.logo.material.map = logoTexture(sim.sign)
     if (this.logo && !cfg.wire) this.logo.position.y = 0.52 + Math.sin(time * 1.1) * 0.03
 
     for (const { mesh, r, i, size } of this.rats) {

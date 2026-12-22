@@ -100,3 +100,43 @@ test('all ten loops can be finished with player inputs', (t) => {
     t.diagnostic(`loop ${i}: ${sim.time.toFixed(0)}s`)
   }
 })
+
+test('a rat you meet leads you to something you missed, then to the exit', () => {
+  for (const loop of [0, 1, 3, 4, 5]) {
+    const events = []
+    const sim = new Sim((e) => events.push(e)); sim.load(loop)
+    const r = sim.rats[0], p = sim.player
+    const follow = (goal) => {
+      for (let t = 0; t < 90; t += DT) {
+        // stay one step behind the rat
+        const d = Math.hypot(r.x - p.x, r.z - p.z)
+        if (d > 0.8) { p.x += (r.x - p.x) * 0.05; p.z += (r.z - p.z) * 0.05 }
+        sim.updateRats(DT)
+        assert.ok(sim.maze.open(Math.floor(r.x), Math.floor(r.z)))
+        if (Math.floor(r.x) === goal.x && Math.floor(r.z) === goal.z) return true
+      }
+      return false
+    }
+    p.x = r.x; p.z = r.z
+    const exit = { x: Math.floor(sim.node.x), z: Math.floor(sim.node.z) }
+    if (!sim.node.awake) {
+      const goal = sim.ratTarget({ x: Math.floor(r.x), z: Math.floor(r.z) })
+      assert.ok(sim.odd.some((o) => o.cell === goal))
+      assert.ok(follow(goal), `loop ${loop} change`)
+      sim.node.awake = true
+    }
+    assert.ok(follow(exit), `loop ${loop} exit`)
+    assert.ok(events.includes('squeak'))
+  }
+})
+
+test('the sign counts what is left up close, and reads Open when the exit wakes', () => {
+  const sim = new Sim()
+  assert.equal(sim.sign, 'OpenGL')
+  sim.load(1)
+  assert.equal(sim.sign, 'OpenGL')
+  sim.player.x = 4.5; sim.player.z = 7.5
+  assert.equal(sim.sign, '2 left')
+  sim.notice('wood'); sim.notice('sign')
+  assert.equal(sim.sign, 'Open')
+})

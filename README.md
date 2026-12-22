@@ -7,7 +7,6 @@ A 3D maze screen saver for your browser: https://deucebucket.github.io/maze95/
 | Walk, step back | Up / Down or W / S | ▲ ▼ |
 | Turn | Left / Right | ◄ ► |
 | Look (later on) | Mouse | Drag the picture |
-| Overlay map | M | Map |
 | Pause | Esc | Menu |
 
 Settings has picture shape, CRT effect, reduced flashing, and captions for sounds.

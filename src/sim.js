@@ -183,15 +183,52 @@ export class Sim {
     }
   }
 
+  // What the hanging sign says. It loses its GL once the way out is open.
+  get sign() {
+    if (!this.cfg.need) return 'OpenGL'
+    if (this.node.awake) return 'Open'
+    const at = this.maze.place(4, 8, 2)
+    return Math.hypot(at.x + 0.5 - this.player.x, at.z + 0.5 - this.player.z) < 1.7 ? `${this.remaining} left` : 'OpenGL'
+  }
+
+  // Where a rat wants to take you: the nearest thing you missed, or the way out.
+  ratTarget(cell) {
+    const exit = { x: Math.floor(this.node.x), z: Math.floor(this.node.z) }
+    if (this.node.awake) return exit
+    const dist = this.maze.distances(cell), d = (o) => dist.get(`${o.cell.x},${o.cell.z}`)
+    const left = this.odd.filter((o) => o.cell && !this.noticed.has(o.id)).sort((a, b) => d(a) - d(b))
+    return left[0]?.cell || exit
+  }
+
+  // Get near a loose rat and it stops patrolling and guides you, waiting if you fall behind.
+  leadRat(r, near) {
+    if (!r.leading) {
+      if (near > 2.2 || !this.maze.sight(this.player.x, this.player.z, r.x, r.z)) return false
+      r.leading = true
+      r.wait = 0
+      r.goal = { x: Math.floor(r.x), z: Math.floor(r.z) }
+      this.emit('squeak', { x: r.x, z: r.z })
+    }
+    const at = Math.hypot(r.goal.x + 0.5 - r.x, r.goal.z + 0.5 - r.z) < 0.05
+    if (at) {
+      const step = near > 2.6 ? -1 : this.maze.stepToward(r.goal, this.ratTarget(r.goal))
+      if (step < 0) { r.wait = 0.25; return true }
+      r.goal = { x: r.goal.x + DIRS[step][0], z: r.goal.z + DIRS[step][1] }
+    }
+    return true
+  }
+
   updateRats(dt) {
     const p = this.player
     for (const r of this.rats) {
       if (!r.to) continue
       if (r.wait > 0) { r.wait -= dt; continue }
-      const gx = r.goal.x + 0.5 - r.x, gz = r.goal.z + 0.5 - r.z, d = Math.hypot(gx, gz)
       const near = Math.hypot(r.x - p.x, r.z - p.z)
-      if (d < 0.05) { r.goal = r.goal === r.a ? r.b : r.a; r.wait = 1.2 + (this.time * 7 % 2); continue }
-      const k = Math.min(1, (near < 1.8 ? 2.6 : 1.5) * dt / d)
+      this.leadRat(r, near)
+      if (r.wait > 0) continue
+      const gx = r.goal.x + 0.5 - r.x, gz = r.goal.z + 0.5 - r.z, d = Math.hypot(gx, gz)
+      if (d < 0.05 && !r.leading) { r.goal = r.goal === r.a ? r.b : r.a; r.wait = 1.2 + (this.time * 7 % 2); continue }
+      const k = Math.min(1, (near < 1.8 ? 2.6 : 1.5) * dt / Math.max(d, 1e-6))
       r.x += gx * k; r.z += gz * k
       r.heading = Math.atan2(gx, gz)
       if (r.prints) {
