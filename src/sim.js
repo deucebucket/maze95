@@ -274,7 +274,12 @@ export class Sim {
   }
 
   // ---------- Nerve: how close you are to blacking out ----------
-  hurt(by) { if (this.cfg.nerve) this.nerve = Math.max(0, this.nerve - by) }
+  // Depth is the same thing as the player sees it: 0 is awake, 1 is gone. Every level
+  // starts a little further down, and the maze under the maze is half way at best.
+  get floor() { return this.cfg.deep ? 0.5 : this.loop * 0.04 }
+  get depth() { return this.cfg.nerve ? 1 - (1 - this.floor) * this.nerve : 0 }
+  set depth(d) { this.nerve = Math.max(0, Math.min(1, (1 - d) / (1 - this.floor))) }
+  hurt(by) { if (this.cfg.nerve) { this.nerve = Math.max(0, this.nerve - by); this.emit('sink', { by }) } }
   soothe(by) { this.nerve = Math.min(1, this.nerve + by) }
   updateNerve(dt) {
     if (!this.cfg.nerve) return
@@ -291,16 +296,16 @@ export class Sim {
 
   // ---------- The other maze ----------
   descend() {
-    const up = { ...this }
+    const up = { ...this }, was = this.depth
     this.begin(this.loop, DEEP, Math.floor((up.seed * 31 + up.time * 1000) % 2 ** 31))
-    this.nerve = Math.max(up.nerve, 0.6)
+    this.depth = Math.max(was, Math.min(0.8, Math.max(0.65, was + 0.1))) // falling always takes you down
     this.above = up
     this.emit('fall')
   }
   rise() {
-    const { nerve, above } = this
+    const { depth, above } = this
     Object.assign(this, above)
-    this.nerve = Math.min(1, nerve + 0.3)
+    this.depth = depth - 0.25
     this.pending = null
     this.emit('rise')
   }
@@ -321,7 +326,7 @@ export class Sim {
     this.still = this.player.moved > 0.1 * dt ? Math.max(0, this.still - dt * 4) : this.still + dt
     if (this.still < 1.5) return
     this.follower.gap = Math.max(0.75, this.follower.gap - dt * 0.4)
-    this.nerve = Math.max(this.nerve, 0.3)
+    this.nerve = Math.min(1, Math.max(this.nerve, 0.3) + dt * 0.08) // he is bringing you up
     this.dark.next = Math.max(this.dark.next, this.time + 5)
     if (this.still > STILL) { this.done = true; this.emit('woken') }
   }
@@ -384,7 +389,7 @@ export class Sim {
       if (this.free && h.reach > 0.8 && h.cool <= 0 && along < 0.22 && rx * dx + rz * dz > 0.09 && Math.hypot(rx, rz) < 0.6) {
         h.cool = 3
         this.slow = 0.8
-        this.hurt(0.08)
+        this.hurt(0.12)
         this.emit('grab')
       }
     }
@@ -398,7 +403,7 @@ export class Sim {
       if (!l.woke) {
         if (Math.hypot(l.x - p.x, l.z - p.z) > 1.75 || this.facing(l.x, l.z) < 0.8) continue
         l.woke = this.time || 0.001
-        this.hurt(0.15)
+        this.hurt(0.2)
         this.emit('wake', { x: l.x, z: l.z })
       } else if (this.time - l.woke > 1.5) { l.gone = true; this.emit('gone') }
     }
@@ -480,7 +485,7 @@ export class Sim {
   updateThings() {
     const p = this.player
     if (!this.pressed && Math.hypot(this.button.x - p.x, this.button.z - p.z) < 0.5) { this.pressed = true; this.emit('press') }
-    for (const f of this.fakes) if (!f.popped && Math.hypot(f.x - p.x, f.z - p.z) < 0.45) { f.popped = this.time; this.hurt(0.08); this.emit('fake', { x: f.x, z: f.z }) }
+    for (const f of this.fakes) if (!f.popped && Math.hypot(f.x - p.x, f.z - p.z) < 0.45) { f.popped = this.time; this.hurt(0.15); this.emit('fake', { x: f.x, z: f.z }) }
     const hole = this.traps.findIndex((t) => Math.hypot(t.x - p.x, t.z - p.z) < 0.2)
     if (hole >= 0) { this.traps.splice(hole, 1); this.pending = 'descend' }
   }
@@ -646,6 +651,7 @@ export class Sim {
 
   vanish(gap) {
     Object.assign(this.follower, { hide: 5, seen: 0, gap })
+    this.hurt(0.03)
     this.emit('shade')
   }
 

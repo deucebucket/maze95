@@ -6,11 +6,11 @@
 //   None of it is needed: finding the shape is always the way out.
 // presence: what follows you. echo = steps only. watch = there until you look.
 //   stand = moves only while you are not looking. hunt = catches you. crowd = all of them.
-// trip: 0..1, how far gone the picture is. twist: how hard the halls corkscrew.
+// trip: 0..1, how far gone the picture is at full depth. twist: how hard the halls corkscrew.
 // fakes: shapes that are not the way out. eyes: eyes in the walls. start: the button.
 // shift: seconds between the maze rearranging itself out of sight.
 // tilt, zoom: how far the view leans and stretches. tint: wall colour.
-// nerve: seconds you can last before you black out (0 = you cannot). Being grabbed or
+// nerve: seconds before you sink all the way and black out (0 = you cannot). Being grabbed or
 //   frightened costs some; reading, drinking and lamps give some back. See sim.js.
 // dark: { every, len, show }: the lights fail. show = something is there when they return.
 // hands: arms in the walls. traps: holes into DEEP. blood: how deep it is.
@@ -92,6 +92,6 @@ export const DEEP = { ...base,
   maze: { n: 4, straight: 0.4, braid: 0.6 },
   controls: 'free', speed: 1.2, sway: 1, light: 0.9, fog: 5, wall: 'deep', ceiling: 'deep', tint: 0xb8ffe0,
   breathe: 0.035, trip: 0.4, twist: 0.3, tilt: 0.14, zoom: 9, glitch: 0.05, deep: true, scenes: false, logo: null,
-  hue: 0.3, nerve: 200, hands: 9, eyes: 9, presence: { mode: 'hunt', gap: 6, pace: 0.62, idle: 0.35, look: 'elder' },
+  hue: 0.3, nerve: 320, hands: 9, eyes: 9, presence: { mode: 'hunt', gap: 6, pace: 0.62, idle: 0.35, look: 'elder' },
   odd: [{ id: 'gaze', tex: 'deepEye' }, { id: 'gaze2', tex: 'deepEye' }],
 }

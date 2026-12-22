@@ -11,7 +11,7 @@ button, label, .icon { touch-action: manipulation; }
 .ico.maze { background: linear-gradient(#a0402c, #a0402c) 4px 5px / 24px 16px no-repeat, linear-gradient(#c0c0c0, #c0c0c0) 0 1px / 32px 24px no-repeat, linear-gradient(#808080, #808080) 8px 27px / 16px 4px no-repeat; box-shadow: inset 0 -5px #0000; }
 .ico.note { background: repeating-linear-gradient(#0000 0 3px, #668 3px 4px) 8px 8px / 16px 19px no-repeat, linear-gradient(#fff, #fff) 4px 2px / 24px 28px no-repeat; border-top: 3px solid #48a; }
 #props { position: absolute; width: min(400px, calc(100vw - 16px)); left: 50%; top: calc(50% - 18px); transform: translate(-50%, -50%); }
-@media (min-width: 900px) and (min-height: 700px) { #props, #about, #log, #im, .dialog { zoom: 1.35; } }
+@media (min-width: 900px) and (min-height: 700px) { #props, #about, #log, #im, #depth, .dialog { zoom: 1.35; } }
 #props > .window-body > [role='tabpanel'] { min-height: 318px; }
 h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 .title-bar { background: linear-gradient(90deg, #000080, #1084d0); }
@@ -60,6 +60,16 @@ h1.title-bar-text, h2.title-bar-text { margin: 0; font-size: 11px; }
 /* Phone: the picture fills the screen. The stick jumps to wherever the left thumb lands. */
 #use { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); z-index: 3; min-height: 34px; padding: 6px 18px; font-size: 14px; }
 #game.touch #use { min-height: 54px; font-size: 16px; left: auto; right: max(20px, env(safe-area-inset-right)); bottom: 20%; transform: none; }
+/* How far down you are. It fills from the top, because you are sinking. */
+#depth { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); z-index: 3; width: 46px; padding: 5px 4px 4px; text-align: center; font-size: 11px; pointer-events: none; }
+#depth b { font-weight: normal; }
+#depth .well { height: 120px; margin: 4px 7px; padding: 2px; background: #fff; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
+#depth .well i { display: block; height: 0; background: repeating-linear-gradient(var(--ink, #000080) 0 8px, #fff 8px 10px); }
+#depth.low { --ink: #a000a0; } #depth.last, #depth.hit { --ink: #d00000; }
+#depth.hit { transform: translateY(calc(-50% + 4px)); }
+#depth.last span { color: #c00000; font-weight: bold; }
+#game.touch #depth { position: fixed; left: auto; right: max(10px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 48px); transform: none; opacity: 0.85; }
+#game.touch #depth.hit { transform: translateY(4px); }
 #im { position: absolute; right: 16px; top: 16px; width: 270px; z-index: 3; }
 #im .window-body { margin: 8px 10px 10px; }
 #im small { font-size: 11px; color: #555; }

@@ -24,7 +24,8 @@
 
 ## Urgency without anger
 
-- There is no timer on screen. Time shows as your pulse, narrowing sight and draining colour.
+- One meter, Depth, from level 5. It is the only number, and it is the truth: depth sets how hard the picture swirls, and at 100% you black out. Time sinks you slowly; fakes, hands, look-alikes, staring at what follows you and holes sink you at once; drinks, lamps and climbing out bring you up. So avoiding things is what keeps the maze readable.
+- Your pulse, narrowing sight and draining colour say the same thing without the number.
 - The closer you are to blacking out, the louder the real shape calls.
 - Each blackout puts the next exit nearer and gives you longer.
 - Everything that hurts can be seen first and avoided. Hands only grab someone hugging the wall. Holes are never on the shortest route.

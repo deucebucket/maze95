@@ -117,6 +117,7 @@ const sim = new Sim((event, data) => {
   if (state !== 'play') return
   if (event === 'step') { if (sim.cfg.blood) { sound.play('wade', { gain: 0.6 }); view.ripple(sim.player.x, sim.player.z) } else if (sim.loop >= 5) sound.play('step', { gain: 0.35 }) }
   else if (event === 'use') used(data)
+  else if (event === 'sink') hitFor = 0.9
   else if (event === 'message') message(data)
   else if (event === 'woken') wake()
   else if (event === 'hand') sound.play('hand', { at: data, gain: 1.1 })
@@ -146,6 +147,19 @@ function used(o) {
   if (o.does === 'ring') setTimeout(() => sound.play('ping', { at: { x: sim.node.x, z: sim.node.z }, gain: 4 }), 1300)
   text('message', o.text, 4)
 }
+// The depth meter. Red for a moment whenever something has pushed you down.
+let hitFor = 0
+function meter(dt) {
+  const el = $('depth'), on = !!sim.cfg.nerve && ['play', 'pause', 'error', 'faint'].includes(state), d = sim.depth, pct = `${Math.round(d * 100)}%`
+  hitFor = Math.max(0, hitFor - dt)
+  if (el.hidden === on) show('depth', on)
+  if (!on) return
+  el.classList.toggle('hit', hitFor > 0); el.classList.toggle('low', d >= 0.6); el.classList.toggle('last', d >= 0.8)
+  if (el.lastChild.textContent === pct) return
+  el.lastChild.textContent = pct
+  el.setAttribute('aria-valuenow', Math.round(d * 100))
+  el.querySelector('i').style.height = `${Math.round(d * 12) * 10}px`
+}
 let mailLeft = 0 // counts game time, so pausing never eats a message
 function message(m) {
   $('imTime').textContent = `${m.at} AM`
@@ -160,10 +174,12 @@ $('use').onclick = () => { if (state === 'play') sim.use() }
 // Walls move often on some levels, so the sound for it is rationed.
 let thudAt = 0
 function thud(gain) { const now = performance.now(); if (now - thudAt > 7000) { thudAt = now; sound.play('creep', { gain }) } }
+const DEPTH_HINT = 'Watch your depth. At the bottom, you black out.'
 const hints = () => (touch
-  ? { 0: 'Left thumb walks. Right thumb looks. Find the floating shape.' }
+  ? { 0: 'Left thumb walks. Right thumb looks. Find the floating shape.', 4: DEPTH_HINT }
   : {
       0: 'Hold ↑ to walk.  ← → to turn.  Find the floating shape.',
+      4: DEPTH_HINT,
       2: 'Move the mouse to look a little to each side.',
       5: 'Look anywhere.  A and D step sideways.',
     })
@@ -180,7 +196,7 @@ function enter(loop, again = false) {
   sound.ambience(sim)
   save('maze95.loop', loop)
   show('im', false)
-  plunge = 0; beat = 0; pulse = 0
+  plunge = 0; beat = 0; pulse = 0; hitFor = 0
   state = 'play'; timer = 0
   keys.clear()
   if (!again) $('message').classList.remove('on')
@@ -242,7 +258,7 @@ function snap() { // the ending: cut everything
   office = new Office(renderer, view)
   state = 'office'
   $('message').classList.remove('on')
-  show('hourglass', false); show('lids'); show('pad', false); show('use', false); show('im', false)
+  show('hourglass', false); show('lids'); show('pad', false); show('use', false); show('im', false); show('depth', false)
   save('maze95.loop', 0)
 }
 // The other ending, for anyone who stopped running.
@@ -251,7 +267,7 @@ function wake() {
   document.exitPointerLock?.()
   state = 'wake'; timer = 0; beat = 0
   save('maze95.woken', true)
-  show('hourglass', false); show('pad', false); show('use', false); show('im', false); show('lids')
+  show('hourglass', false); show('pad', false); show('use', false); show('im', false); show('depth', false); show('lids')
   $('lids').style.setProperty('--shut', 1)
   $('view').style.opacity = 0; $('stage').style.background = '#fdfcf4'
   save('maze95.loop', 0)
@@ -467,6 +483,7 @@ function frame(now) {
     return
   }
   adapt(ms)
+  meter(dt)
   timer += dt
   flash = Math.max(0, flash - dt * 1.6)
   let fade = 1, white = 0
