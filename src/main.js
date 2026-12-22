@@ -5,29 +5,38 @@ import { Sim } from './sim.js'
 import { Pilot } from './pilot.js'
 import { View } from './view.js'
 import { Sound } from './audio.js'
+import { catalog } from './scenes.js'
 import { Office } from './office.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => { $(id).hidden = !on }
 
+let renderer, view
+
 // ---------- Settings ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
-const opts = { aspect: '4:3', crt: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, volume: 80, sens: 100, ...load('maze95.settings', {}) }
+const DEFAULTS = { aspect: matchMedia('(pointer: coarse)').matches ? 'wide' : '4:3', crt: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, captions: false, mute: false, invert: false, bigPad: false, volume: 70, ambient: 60, bright: 100, sens: 100 }
+const opts = { ...DEFAULTS, ...load('maze95.settings', {}) }
 const sound = new Sound()
-for (const key of ['crt', 'calm', 'captions']) {
-  $(key).checked = opts[key]
-  $(key).onchange = () => { opts[key] = $(key).checked; save('maze95.settings', opts) }
+const CHECKS = ['crt', 'calm', 'captions', 'mute', 'invert', 'bigPad'], SLIDERS = ['volume', 'ambient', 'bright', 'sens']
+function applySettings() { // everything takes effect at once, mid-game too
+  sound.setVolume(opts.mute ? 0 : opts.volume / 100)
+  sound.setAmbient(opts.ambient / 100)
+  $('game').classList.toggle('big-pad', opts.bigPad)
+  if (view) { view.calm = opts.calm; resize() }
+  save('maze95.settings', opts)
 }
-for (const key of ['volume', 'sens']) {
-  $(key).value = opts[key]
-  $(key).oninput = () => { opts[key] = +$(key).value; sound.setVolume(opts.volume / 100); save('maze95.settings', opts) }
+function showSettings() {
+  for (const k of CHECKS) $(k).checked = opts[k]
+  for (const k of SLIDERS) $(k).value = opts[k]
+  document.querySelectorAll('[name=aspect]').forEach((r) => { r.checked = r.value === opts.aspect })
 }
-document.querySelectorAll('[name=aspect]').forEach((r) => {
-  r.checked = r.value === opts.aspect
-  r.onchange = () => { opts.aspect = r.value; save('maze95.settings', opts) }
-})
-sound.setVolume(opts.volume / 100)
+for (const k of CHECKS) $(k).onchange = () => { opts[k] = $(k).checked; applySettings() }
+for (const k of SLIDERS) $(k).oninput = () => { opts[k] = +$(k).value; applySettings() }
+document.querySelectorAll('[name=aspect]').forEach((r) => { r.onchange = () => { opts.aspect = r.value; applySettings() } })
+$('defaults').onclick = () => { Object.assign(opts, DEFAULTS); showSettings(); applySettings() }
+showSettings()
 
 // ---------- Desktop ----------
 function openWindow(id) { show(id); show('startMenu', false); $('task').classList.toggle('active', !$('props').hidden) }
@@ -51,7 +60,6 @@ function offerResume() {
 offerResume()
 
 // ---------- Rendering ----------
-let renderer, view
 const preview = { sim: new Sim() }
 try {
   renderer = new WebGLRenderer({ canvas: $('view'), antialias: true })
@@ -59,6 +67,7 @@ try {
   preview.view = new View(new WebGLRenderer({ canvas: $('preview'), antialias: false }))
   preview.view.resize(320, 240)
   preview.view.build(preview.sim)
+  applySettings()
   preview.pilot = new Pilot(preview.sim, { wander: true })
 } catch (err) {
   console.error(err)
@@ -78,7 +87,7 @@ addEventListener('pointerdown', (e) => {
 }, true)
 const keys = new Set(), held = new Set()
 
-const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[stone grinding]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
+const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', squeak: '[a squeak]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
 sound.play = (name, o) => {
   play(name, o)
@@ -99,22 +108,30 @@ const sim = new Sim((event, data) => {
   else if (event === 'wake') setTimeout(() => sound.play('wake', { at: sim.node, gain: 1.4 }), 500)
   else if (event === 'asleep') text('message', `Something is different here. ${data.left === 1 ? 'Find 1 more change.' : `Find ${data.left} changes.`}`, 4.5)
   else if (event === 'stalk') sound.play('stalk', { at: data, gain: Math.min(1.6, 2.4 / (0.6 + data.gap)) })
-  else if (event === 'creep') { sound.play('creep', { gain: 0.35 + 0.5 * data.near }); flash = Math.max(flash, 0.2) }
+  else if (event === 'creep') { thud(0.35 + 0.35 * data.near); flash = Math.max(flash, 0.2) }
   else if (event === 'shade') { sound.play('shade'); flash = 0.7 }
-  else if (event === 'shift') { view.build(sim, true); sound.play('creep', { gain: 0.3, muffle: 700 }); flash = Math.max(flash, 0.12 + sim.loop * 0.04) }
+  else if (event === 'shift') { view.build(sim, true); thud(0.3); flash = Math.max(flash, 0.12 + sim.loop * 0.04) }
   else if (event === 'squeak') sound.play('squeak', { at: data })
   else if (event === 'flee') sound.play('flee', { at: sim.node })
   else if (event === 'caught') { sound.play('caught'); flash = 1.6; text('message', "DON'T STOP.", 2) }
   else if (event === 'complete') { state = 'leave'; timer = 0; if (sim.loop < 9) sound.play('flip') }
 })
 
+// Walls move often on some levels, so the sound for it is rationed.
+let thudAt = 0
+function thud(gain) { const now = performance.now(); if (now - thudAt > 7000) { thudAt = now; sound.play('creep', { gain }) } }
 const hints = () => ({
   0: touch ? 'Hold ▲ to walk. ◄ ► to turn. Find the floating shape.' : 'Hold ↑ to walk.  ← → to turn.  Find the floating shape.',
   2: touch ? 'Drag the picture to look a little to each side.' : 'Move the mouse to look a little to each side.',
   5: touch ? 'Drag the picture to look around.' : 'Look anywhere.  A and D step sideways.',
 })
 function enter(loop) {
-  sim.load(loop)
+  // Scenes already met are held back until that level has shown them all.
+  const seen = load('maze95.scenes', {}), list = seen[loop] || []
+  sim.load(loop, undefined, new Set(list))
+  const ids = sim.scenes.map((s) => s.id)
+  seen[loop] = list.length + ids.length > catalog(loop).length ? ids : [...list, ...ids]
+  save('maze95.scenes', seen)
   view.calm = opts.calm
   view.build(sim)
   view.roll = 0
@@ -137,6 +154,7 @@ function begin(loop) {
   lock()
 }
 function toMenu() {
+  closeSettings()
   sound.stop()
   office?.dispose(); office = null
   document.exitPointerLock?.()
@@ -165,6 +183,11 @@ $('resume').onclick = () => {
   show('error'); sound.play('error')
   setTimeout(() => { if (state === 'error') { show('error', false); state = 'play' } }, 1500)
 }
+// The same settings panel, borrowed from the menu while the game is paused.
+const settingsHome = $('settings').parentElement
+function closeSettings() { show('gameSettings', false); settingsHome.append($('settings')) }
+$('pauseSettings').onclick = () => { $('gsBody').append($('settings')); show('gameSettings') }
+$('gsOk').onclick = $('gsClose').onclick = () => { closeSettings(); $('resume').focus() }
 $('quit').onclick = () => { sound.resume(); toMenu() }
 
 function snap() { // the ending: cut everything
@@ -221,7 +244,7 @@ const press = (k) => {
 }
 addEventListener('keydown', (e) => {
   if (state === 'menu' || e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.key === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') $('resume').click(); else if (state === 'credits') toMenu(); return }
+  if (e.key === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') $(!$('gameSettings').hidden ? 'gsOk' : 'resume').click(); else if (state === 'credits') toMenu(); return }
   if (state === 'office' && office.t > 9.6) { credits(); e.preventDefault(); return }
   const k = NAMES[e.key.toLowerCase()]
   if (state !== 'play') return
@@ -247,9 +270,9 @@ stage.addEventListener('pointerdown', (e) => {
 })
 addEventListener('pointermove', (e) => {
   if (state !== 'play') return
-  const k = 0.0023 * opts.sens / 100
-  if (document.pointerLockElement) sim.look(e.movementX * k, e.movementY * k)
-  else if (drag?.id === e.pointerId) { sim.look((e.clientX - drag.x) * k * 2.4, (e.clientY - drag.y) * k * 1.6); drag.x = e.clientX; drag.y = e.clientY }
+  const k = 0.0023 * opts.sens / 100, flip = opts.invert ? -1 : 1
+  if (document.pointerLockElement) sim.look(e.movementX * k, e.movementY * k * flip)
+  else if (drag?.id === e.pointerId) { sim.look((e.clientX - drag.x) * k * 2.4, (e.clientY - drag.y) * k * 1.6 * flip); drag.x = e.clientX; drag.y = e.clientY }
 })
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (drag?.id === e.pointerId) drag = null })
 document.querySelectorAll('[data-pad]').forEach((b) => {
@@ -264,9 +287,9 @@ document.querySelectorAll('[data-pad]').forEach((b) => {
 
 function resize() {
   if (!view || $('game').hidden) return
-  const portrait = innerHeight > innerWidth, H = innerHeight - (touch && portrait ? 150 : 0), W = innerWidth
+  const H = innerHeight, W = innerWidth
   let w = W, h = H
-  if (opts.aspect === '4:3') { w = Math.min(W, H * 4 / 3); h = w * 3 / 4 } else if (portrait) h = Math.min(H, W * 1.1)
+  if (opts.aspect === '4:3') { w = Math.min(W, H * 4 / 3); h = w * 3 / 4 }
   w = Math.floor(w); h = Math.floor(h)
   Object.assign(stage.style, { width: `${w}px`, height: `${h}px` })
   view.resize(w, h, Math.min(devicePixelRatio || 1, 2) * quality, quality < 1 ? 0 : 4)
@@ -335,7 +358,7 @@ function frame(now) {
   // Now and then the picture tears, for one or two frames.
   const tear = sim.cfg.glitch && Math.sin(timer * 1.7) * Math.sin(timer * 4.3 + 1) > 0.88 ? sim.cfg.glitch * 2 : 0
   const close = sim.stalker.on ? Math.max(0, 1 - sim.stalker.gap / 2.2) * 0.7 : 0
-  view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white), crt: opts.crt ? 1 : 0 })
+  view.render({ glitch: Math.min(1, flash + tear + close), fade: Math.max(0, fade), white: Math.min(1, white), crt: opts.crt ? 1 : 0, bright: opts.bright / 100 })
   if (sim.cfg.cursor && state === 'play' && (glass.wait -= dt) < 0) {
     glass.wait = 0.05 + Math.random() * 0.22
     glass.x = stage.clientWidth * (0.8 + Math.sin(timer * 0.21) * 0.15); glass.y = stage.clientHeight * (0.12 + Math.sin(timer * 0.33) * 0.08)
@@ -344,4 +367,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame)
 
-if (import.meta.env.DEV) window.maze = { sim, view, begin, enter, snap, step, Pilot, get state() { return state }, get office() { return office } }
+if (import.meta.env.DEV) window.maze = { sim, view, sound, begin, enter, snap, step, Pilot, get state() { return state }, get office() { return office } }

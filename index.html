@@ -34,20 +34,25 @@
             </div>
           </div>
           <div class="window" role="tabpanel" id="tab-settings" hidden>
-            <div class="window-body settings">
-              <fieldset><legend>Picture</legend>
-                <div class="row"><input type="radio" name="aspect" id="a43" value="4:3" /><label for="a43">Standard (4:3)</label></div>
-                <div class="row"><input type="radio" name="aspect" id="awide" value="wide" /><label for="awide">Full screen</label></div>
-                <div class="row"><input type="checkbox" id="crt" /><label for="crt">Monitor curve and scan lines</label></div>
-              </fieldset>
-              <fieldset><legend>Comfort</legend>
-                <div class="row"><input type="checkbox" id="calm" /><label for="calm">Reduce flashing and motion</label></div>
+            <div class="window-body settings" id="settings">
+              <fieldset><legend>Sound</legend>
+                <div class="row"><label for="volume">Volume:</label><input id="volume" type="range" min="0" max="100" /></div>
+                <div class="row"><label for="ambient">Background:</label><input id="ambient" type="range" min="0" max="100" /></div>
+                <div class="row"><input type="checkbox" id="mute" /><label for="mute">Mute everything</label></div>
                 <div class="row"><input type="checkbox" id="captions" /><label for="captions">Show sounds as text</label></div>
               </fieldset>
-              <fieldset><legend>Sound and mouse</legend>
-                <div class="row"><label for="volume">Volume:</label><input id="volume" type="range" min="0" max="100" /></div>
-                <div class="row"><label for="sens">Mouse speed:</label><input id="sens" type="range" min="20" max="200" /></div>
+              <fieldset><legend>Picture</legend>
+                <div class="row"><input type="radio" name="aspect" id="a43" value="4:3" /><label for="a43">Standard (4:3)</label><input type="radio" name="aspect" id="awide" value="wide" /><label for="awide">Full screen</label></div>
+                <div class="row"><label for="bright">Brightness:</label><input id="bright" type="range" min="70" max="160" /></div>
+                <div class="row"><input type="checkbox" id="crt" /><label for="crt">Monitor curve and scan lines</label></div>
+                <div class="row"><input type="checkbox" id="calm" /><label for="calm">Reduce flashing and motion</label></div>
               </fieldset>
+              <fieldset><legend>Controls</legend>
+                <div class="row"><label for="sens">Look speed:</label><input id="sens" type="range" min="20" max="200" /></div>
+                <div class="row"><input type="checkbox" id="invert" /><label for="invert">Flip up and down when looking</label></div>
+                <div class="row"><input type="checkbox" id="bigPad" /><label for="bigPad">Larger phone buttons</label></div>
+              </fieldset>
+              <div class="buttons"><button id="defaults">Use defaults</button></div>
             </div>
           </div>
           <div class="buttons"><button id="ok" class="default">OK</button><button data-close="props">Cancel</button></div>
@@ -65,7 +70,7 @@ Down / S    Step back
 Left, Right Turn
 Esc         Pause
 
-On a phone, use the buttons under the picture.
+On a phone, use the buttons on the screen.
 The rat knows the way. The sign knows if it is open.
 Best with the lights off and headphones on.</pre></div>
       </section>
@@ -83,7 +88,11 @@ Best with the lights off and headphones on.</pre></div>
         <div id="lids" hidden><i></i><i></i></div>
         <div class="window dialog" id="pause" role="dialog" aria-labelledby="pause-title" hidden>
           <div class="title-bar"><h2 class="title-bar-text" id="pause-title">3D Maze</h2></div>
-          <div class="window-body"><p>The screen saver is paused.</p><div class="buttons"><button id="resume" class="default">Resume</button><button id="quit">Exit</button></div></div>
+          <div class="window-body"><p>The screen saver is paused.</p><div class="buttons"><button id="resume" class="default">Resume</button><button id="pauseSettings">Settings...</button><button id="quit">Exit</button></div></div>
+        </div>
+        <div class="window dialog" id="gameSettings" role="dialog" aria-labelledby="gs-title" hidden>
+          <div class="title-bar"><h2 class="title-bar-text" id="gs-title">Settings</h2><div class="title-bar-controls"><button aria-label="Close" id="gsClose"></button></div></div>
+          <div class="window-body"><div id="gsBody"></div><div class="buttons"><button id="gsOk" class="default">OK</button></div></div>
         </div>
         <div class="window dialog" id="error" role="alertdialog" aria-labelledby="error-title" hidden>
           <div class="title-bar"><h2 class="title-bar-text" id="error-title">3D Maze</h2></div>

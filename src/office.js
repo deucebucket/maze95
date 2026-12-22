@@ -135,7 +135,7 @@ export class Office {
   update(dt, aspect) {
     const was = this.t, t = this.t += dt, cam = this.camera
     cam.aspect = aspect
-    cam.fov = aspect < 1 ? 66 : 50
+    cam.fov = aspect < 0.7 ? 84 : aspect < 1 ? 66 : 50
     cam.updateProjectionMatrix()
     const fill = SH / 2 / Math.tan(cam.fov * Math.PI / 360) * Math.min(1, (SW / SH) / aspect) * 0.96
     const from = new THREE.Vector3(0, SCREEN.y, SCREEN.z + 0.012 + fill), seat = new THREE.Vector3(0.03, 1.2, 0.86)
