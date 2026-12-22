@@ -32,7 +32,7 @@
 
 ## The mystery
 
-Nothing here is needed to finish. See the top of `src/story.js`.
+You fell asleep at work. A co-worker is trying to wake you, and you keep running from him, deeper into sleep. The shape you are told to find takes you further down; the thing you are taught to fear is the way out. Nothing here is needed to finish. See the top of `src/story.js`.
 
 ## Rules for objects
 

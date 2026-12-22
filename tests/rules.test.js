@@ -181,3 +181,16 @@ test('the presence follows, reacts to being looked at, and only hunts in loop 8'
   }
 })
 
+
+test('with a thumbstick every level moves smoothly, in proportion, and can be finished', () => {
+  for (let loop = 0; loop < 5; loop++) {
+    const walk = (push) => { const s = make(loop, 3), { x, z } = s.player; s.setSmooth(true); s.input.fwd = push; run(s, 0.8); return Math.hypot(s.player.x - x, s.player.z - z) }
+    assert.ok(Math.abs(walk(0.5) / walk(1) - 0.5) < 0.05, `loop ${loop} half push, half speed`)
+    const sim = make(loop, 40 + loop), pilot = new Pilot(sim)
+    sim.setSmooth(true)
+    sim.look(0.3, 0)
+    assert.ok(Math.abs(sim.player.yaw - yawOf(sim.start.dir) + 0.3) < 1e-9, 'turns freely')
+    while (!sim.done && sim.time < 300) { pilot.update(DT); sim.update(DT) }
+    assert.ok(sim.done, `loop ${loop}`)
+  }
+})

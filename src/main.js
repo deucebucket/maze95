@@ -112,7 +112,7 @@ addEventListener('pointerdown', (e) => {
   touch = true
   $('game').classList.add('touch'); resize()
 }, true)
-const keys = new Set(), held = new Set()
+const keys = new Set()
 
 const CAPTIONS = { tick: '[ticking]', keyboard: '[typing, behind the wall]', mail: '[new mail]', phone: '[a phone rings]', alarm: '[alarm clock]', sigh: '[someone sighs]', stalk: '[footsteps behind you]', creep: '[a thud, close by]', slowStart: '[a slow, sour chime]', shade: '[static]', hand: '[something in the wall]', grab: '[it has hold of you]', beat: '[your heartbeat]', lightsOut: '[the lights go]', appear: '[a crash of sound]', wake: '[it breathes in]', groan: '[something vast, far off]', whisper: '[whispering]', wade: '[wading]', squeak: '[a squeak]', fake: '[a falling chime]', ping: '[a faint chime]', chatter: '[office chatter]', chair: '[a chair squeaks]', caught: '[loud static]' }
 const play = sound.play.bind(sound)
@@ -160,7 +160,7 @@ function used(o) {
     const have = found().add(o.id)
     save('maze95.files', [...have]); showRoom()
     state = 'read'
-    keys.clear(); held.clear()
+    keys.clear(); letGo()
     document.exitPointerLock?.()
     openPage(FILES[o.id])
     return
@@ -174,11 +174,13 @@ $('use').onclick = () => { if (state === 'play') sim.use() }
 // Walls move often on some levels, so the sound for it is rationed.
 let thudAt = 0
 function thud(gain) { const now = performance.now(); if (now - thudAt > 7000) { thudAt = now; sound.play('creep', { gain }) } }
-const hints = () => ({
-  0: touch ? 'Hold ▲ to walk. ◄ ► to turn. Find the floating shape.' : 'Hold ↑ to walk.  ← → to turn.  Find the floating shape.',
-  2: touch ? 'Drag the picture to look a little to each side.' : 'Move the mouse to look a little to each side.',
-  5: touch ? 'Drag the picture to look around.' : 'Look anywhere.  A and D step sideways.',
-})
+const hints = () => (touch
+  ? { 0: 'Left thumb walks. Right thumb looks. Find the floating shape.' }
+  : {
+      0: 'Hold ↑ to walk.  ← → to turn.  Find the floating shape.',
+      2: 'Move the mouse to look a little to each side.',
+      5: 'Look anywhere.  A and D step sideways.',
+    })
 function enter(loop, again = false) {
   // Scenes already met are held back until that level has shown them all.
   const seen = load('maze95.scenes', {}), list = seen[loop] || []
@@ -225,7 +227,7 @@ $('ok').onclick = $('previewBtn').onclick = () => begin(startAt())
 function pause() {
   if (state !== 'play') return
   state = 'pause'
-  keys.clear(); held.clear()
+  keys.clear(); letGo()
   sound.suspend()
   document.exitPointerLock?.()
   show('pause'); $('resume').focus()
@@ -269,15 +271,16 @@ function wake() {
 }
 const TRUE_CREDITS = `2:52 AM
 
-Your hand closed.
+You stopped running.
 
-They have not let go of it since
-twenty-six minutes past two. They
-counted out loud the whole time.
-You could hear them. You thought
-it was footsteps.
+There was a hand on your shoulder.
+It had been there the whole time.
 
-Somebody has turned the monitor off.
+Ray says you were out for nearly an
+hour. He says you fought him. He says
+you kept asking where the shape was.
+
+He has turned the monitor off.
 
 
         M A Z E 9 5 . S C R
@@ -291,9 +294,7 @@ or synthesised in code.
 
 
 
-The Q3 report was never finished.
-
-Nobody minded.`
+The Q3 report can wait.`
 const CREDITS = `2:14 AM
 
 You were only gone a few minutes.
@@ -317,6 +318,7 @@ The Q3 report is still not finished.
 
 
 There are pages you did not read.
+Somebody is still saying your name.
 
 Close this window to go back to work._`
 const truth = () => found().size === FILES.length
@@ -350,7 +352,7 @@ addEventListener('keydown', (e) => {
   if (k) { e.preventDefault(); if (!e.repeat) { keys.add(k); press(k) } }
 })
 addEventListener('keyup', (e) => keys.delete(NAMES[e.key.toLowerCase()]))
-addEventListener('blur', () => { keys.clear(); held.clear(); pause() })
+addEventListener('blur', () => { keys.clear(); letGo(); pause() })
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
 let locked = false
 document.addEventListener('pointerlockchange', () => {
@@ -358,31 +360,58 @@ document.addEventListener('pointerlockchange', () => {
   if (locked && !now) pause()
   locked = now
 })
-let drag = null
+// Touch: the left side is a thumbstick that appears under your thumb, the right side
+// looks around. A quick tap on the right uses whatever is in reach.
+let drag = null, stick = null
 const stage = $('stage')
-stage.addEventListener('pointerdown', (e) => {
+const REACH = () => (opts.bigPad ? 74 : 56)
+function moveStick(x, y) {
+  const max = REACH(), dx = x - stick.x, dy = y - stick.y, d = Math.hypot(dx, dy), k = Math.min(1, max / (d || 1))
+  // The first little bit does nothing, so a resting thumb does not creep.
+  const push = Math.max(0, Math.min(1, (d / max - 0.14) / 0.76))
+  stick.fwd = d ? -dy / d * push : 0
+  stick.side = d ? dx / d * push : 0
+  $('nub').style.transform = `translate(${dx * k}px, ${dy * k}px)`
+}
+function letGo() {
+  stick = drag = null
+  $('stick').classList.remove('on')
+  $('stick').style.left = $('stick').style.top = $('nub').style.transform = ''
+}
+$('game').addEventListener('pointerdown', (e) => {
   if (state === 'office' && office.t > 9.6) { credits(); return }
-  if (state !== 'play') return
-  if (e.pointerType === 'mouse') lock()
-  drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
+  if (state !== 'play' || e.target.closest('button, .window')) return
   sound.resume()
+  if (e.pointerType === 'mouse') lock()
+  if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45) {
+    if (stick) return
+    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, fwd: 0, side: 0 }
+    Object.assign($('stick').style, { left: `${e.clientX}px`, top: `${e.clientY}px` })
+    $('stick').classList.add('on')
+    return
+  }
+  if (!drag) drag = { x: e.clientX, y: e.clientY, id: e.pointerId, far: 0, at: performance.now() }
 })
 addEventListener('pointermove', (e) => {
   if (state !== 'play') return
   const k = 0.0023 * opts.sens / 100, flip = opts.invert ? -1 : 1
   if (document.pointerLockElement) sim.look(e.movementX * k, e.movementY * k * flip)
-  else if (drag?.id === e.pointerId) { sim.look((e.clientX - drag.x) * k * 2.4, (e.clientY - drag.y) * k * 1.6 * flip); drag.x = e.clientX; drag.y = e.clientY }
+  else if (stick?.id === e.pointerId) moveStick(e.clientX, e.clientY)
+  else if (drag?.id === e.pointerId) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+    sim.look(dx * k * 4.2, dy * k * 2.8 * flip)
+    drag.x = e.clientX; drag.y = e.clientY; drag.far += Math.hypot(dx, dy)
+  }
 })
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (drag?.id === e.pointerId) drag = null })
-document.querySelectorAll('[data-pad]').forEach((b) => {
-  const k = b.dataset.pad, off = () => held.delete(k)
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); b.setPointerCapture(e.pointerId)
-    if (k === 'pause') pause(); else { held.add(k); press(k) }
-  })
-  b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off)
-  b.addEventListener('contextmenu', (e) => e.preventDefault())
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
+  if (stick?.id === e.pointerId) { const d = drag; letGo(); drag = d }
+  if (drag?.id !== e.pointerId) return
+  const tap = type === 'pointerup' && e.pointerType === 'touch' && drag.far < 10 && performance.now() - drag.at < 300
+  drag = null
+  if (tap && state === 'play') sim.use()
 })
+$('menuBtn').onclick = () => pause()
+$('game').addEventListener('contextmenu', (e) => e.preventDefault())
 
 function resize() {
   if (!view || $('game').hidden) return
@@ -408,10 +437,11 @@ function adapt(ms) {
 let opening = 0
 const glass = { x: 40, y: 40, wait: 0 }
 function step(dt) {
-  const on = (k) => keys.has(k) || held.has(k)
-  sim.input.fwd = on('up') - on('down')
+  const on = (k) => keys.has(k)
+  sim.setSmooth(touch)
+  sim.input.fwd = stick ? stick.fwd : on('up') - on('down')
   sim.input.turn = on('right') - on('left')
-  sim.input.strafe = on('d') - on('a')
+  sim.input.strafe = stick ? stick.side : on('d') - on('a')
   sim.input.look = !!drag
   sim.update(dt)
 }
@@ -430,7 +460,7 @@ function frame(now) {
   if (state === 'wake' || (state === 'credits' && !office)) {
     if (state === 'credits') return
     timer += dt
-    if ((beat -= dt) < 0) { beat = Math.max(0.95, 1.9 - timer * 0.08); sound.play('ping', { gain: 0.8 }) } // the chime was this
+    if ((beat -= dt) < 0) { beat = Math.max(0.95, 1.9 - timer * 0.08); sound.play('stalk', { gain: 0.9 }) } // the footsteps, one last time, and then he is here
     $('lids').style.setProperty('--shut', Math.max(0, Math.min(1, 1 - (timer - 11) / 3)))
     if (timer > 17) credits()
     return

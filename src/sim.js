@@ -12,6 +12,7 @@ const LOOK_LIMIT = 0.5
 export class Sim {
   constructor(emit = () => {}) {
     this.emit = emit
+    this.smooth = false
     this.input = { fwd: 0, strafe: 0, turn: 0 }
     this.load(0)
   }
@@ -218,7 +219,15 @@ export class Sim {
     if (changed) this.emit('shift')
   }
 
-  get free() { return this.cfg.controls === 'free' }
+  get free() { return this.smooth || this.cfg.controls === 'free' }
+  // Thumbsticks need smooth movement on every level, not the screen saver's glide.
+  setSmooth(on) {
+    if (on === this.smooth) return
+    const p = this.player
+    this.smooth = on
+    p.yaw += p.look
+    Object.assign(p, { look: 0, move: null, turning: null, queued: 0 })
+  }
   get viewYaw() { return this.player.yaw + this.player.look }
 
   // A left (-1) or right (+1) key press. Mid-step presses wait for the next junction.
